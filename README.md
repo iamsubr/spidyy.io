@@ -1,5 +1,13 @@
 # Spidyy
 
+<p align="center">
+  <a href="https://github.com/iamsubr/spidyy.io/raw/main/docs/media/spidyy-demo.mp4">
+    <img src="docs/media/spidyy-demo-thumbnail.jpg" alt="Watch the 28-second Spidyy demo" width="820">
+  </a>
+  <br>
+  <a href="https://github.com/iamsubr/spidyy.io/raw/main/docs/media/spidyy-demo.mp4"><b>▶ Watch the 28-second demo</b></a> · <a href="docs/media/spidyy-demo.mp4">view file</a>
+</p>
+
 **A universal AI computer operator and active digital crawler.** You describe an outcome; Spidyy plans, explores your permitted web and files, operates a visible browser (and, on macOS, desktop apps), extracts evidence with provenance, and only reports success after verifying the real result. You watch everything live and can pause, steer, take over or stop at any time.
 
 This repository is a working MVP vertical slice, not a mock-up: the crawl map is drawn only from real discovery events, the live view is a real browser screencast, and task completion is gated on verification checks against real state.

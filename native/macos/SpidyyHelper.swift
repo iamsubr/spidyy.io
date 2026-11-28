@@ -250,6 +250,9 @@ case "frames":
     if duration <= 0 || duration.isNaN { fail("could not read video duration") }
     let gen = AVAssetImageGenerator(asset: asset)
     gen.appliesPreferredTrackTransform = true
+    // Exact frames, not the nearest keyframe (videos with sparse keyframes would repeat one frame).
+    gen.requestedTimeToleranceBefore = .zero
+    gen.requestedTimeToleranceAfter = .zero
     gen.maximumSize = CGSize(width: 960, height: 960)
     var files: [[String: Any]] = []
     for i in 0..<max(1, count) {
