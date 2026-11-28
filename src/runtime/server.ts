@@ -1,0 +1,116 @@
+// Local execution runtime entry point. Exposes an authenticated WebSocket on 127.0.0.1 for the
+// desktop UI. Spawned by Electron's main process (or run standalone for development/testing).
+import { WebSocketServer, type WebSocket } from 'ws';
+import path from 'node:path';
+import os from 'node:os';
+import { timingSafeEqual } from 'node:crypto';
+import { commandSchema, type ServerEvent } from '../shared/protocol';
+import { Store } from './storage/db';
+import { EventBus } from './events/bus';
+import { TaskManager } from './orchestration/taskManager';
+import { logger } from './util/log';
+
+const VERSION = '0.1.0';
+
+export interface RuntimeOptions {
+  dataDir: string;
+  port: number;
+  token: string;
+  helperPath: string;
+  secrets: { anthropic?: string; openai?: string; gemini?: string };
+}
+
+export async function startRuntime(opts: RuntimeOptions) {
+  const store = new Store(opts.dataDir);
+  const bus = new EventBus();
+  const manager = new TaskManager(store, bus, opts.dataDir, opts.secrets, opts.helperPath);
+  const wss = new WebSocketServer({ host: '127.0.0.1', port: opts.port, maxPayload: 2 * 1024 * 1024 });
+  const clients = new Set<WebSocket>();
+  const expected = Buffer.from(opts.token);
+
+  bus.subscribe((ev) => {
+    const data = JSON.stringify(ev);
+    for (const c of clients) if (c.readyState === c.OPEN && (ev.type !== 'frame' || c.bufferedAmount < 4 * 1024 * 1024)) c.send(data);
+  });
+
+  wss.on('connection', (ws, req) => {
+    const url = new URL(req.url || '/', 'http://127.0.0.1');
+    const got = Buffer.from(url.searchParams.get('token') || '');
+    const origin = req.headers.origin || '';
+    if (got.length !== expected.length || !timingSafeEqual(got, expected)) {
+      ws.close(4001, 'unauthorised');
+      return;
+    }
+    if (origin && !/^(file:\/\/|http:\/\/localhost:5173|http:\/\/127\.0\.0\.1:5173|null)/.test(origin)) {
+      ws.close(4003, 'origin not allowed');
+      return;
+    }
+    clients.add(ws);
+    const send = (ev: ServerEvent) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(ev));
+    send({ type: 'hello', version: VERSION, providers: manager.providerStatus() });
+    ws.on('close', () => clients.delete(ws));
+    ws.on('message', async (raw) => {
+      let requestId: string | undefined;
+      try {
+        const env = JSON.parse(String(raw));
+        requestId = typeof env.requestId === 'string' ? env.requestId : undefined;
+        const cmd = commandSchema.parse(env.command);
+        const data = await manager.handle(cmd);
+        send({ type: 'ack', requestId, data });
+      } catch (e) {
+        send({ type: 'error', requestId, message: (e as Error).message });
+      }
+    });
+  });
+
+  await new Promise<void>((resolve) => wss.once('listening', () => resolve()));
+  const address = wss.address();
+  const port = typeof address === 'object' && address ? address.port : opts.port;
+  logger.info('runtime listening', { port });
+
+  // Secrets can be (re)delivered by the parent process over the IPC channel — never via WebSocket.
+  process.on('message', (msg: unknown) => {
+    const m = msg as { type?: string; secrets?: { anthropic?: string | null; openai?: string | null; gemini?: string | null } };
+    if (m?.type === 'secrets' && m.secrets) {
+      manager.setSecrets({
+        ...('anthropic' in m.secrets ? { anthropic: m.secrets.anthropic || undefined } : {}),
+        ...('openai' in m.secrets ? { openai: m.secrets.openai || undefined } : {}),
+        ...('gemini' in m.secrets ? { gemini: m.secrets.gemini || undefined } : {}),
+      });
+      bus.publish({ type: 'settings', settings: store.getSettings(), providers: manager.providerStatus() });
+    }
+  });
+
+  const shutdown = async () => {
+    wss.close();
+    await manager.shutdown();
+    store.close();
+  };
+  return { port, manager, store, bus, shutdown };
+}
+
+if (require.main === module) {
+  process.on('unhandledRejection', (e) => logger.error('unhandled rejection (contained)', { error: String(e) }));
+  const dataDir = process.env.SPIDYY_DATA_DIR || path.join(os.homedir(), 'Library', 'Application Support', 'Spidyy');
+  const token = process.env.SPIDYY_TOKEN || 'dev-token';
+  startRuntime({
+    dataDir,
+    port: Number(process.env.SPIDYY_PORT || 0),
+    token,
+    helperPath: process.env.SPIDYY_HELPER || path.join(__dirname, '..', 'native', 'spidyy-helper'),
+    secrets: { anthropic: process.env.SPIDYY_ANTHROPIC_KEY || process.env.ANTHROPIC_API_KEY, openai: process.env.SPIDYY_OPENAI_KEY || process.env.OPENAI_API_KEY, gemini: process.env.SPIDYY_GEMINI_KEY || process.env.GEMINI_API_KEY },
+  })
+    .then(({ port, shutdown }) => {
+      // Tell the parent which port we bound (stdout is reserved for this handshake line).
+      process.stdout.write(JSON.stringify({ ready: true, port }) + '\n');
+      process.send?.({ type: 'ready', port });
+      const stop = () => shutdown().finally(() => process.exit(0));
+      process.on('SIGTERM', stop);
+      process.on('SIGINT', stop);
+      process.on('disconnect', stop);
+    })
+    .catch((e) => {
+      logger.error('runtime failed to start', { error: String(e) });
+      process.exit(1);
+    });
+}

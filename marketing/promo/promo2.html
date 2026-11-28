@@ -1,0 +1,303 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Spidyy promo · no API</title>
+<style>
+  html, body { margin: 0; background: #07080c; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+// Deterministic 20-second promo: render(t) draws the frame at time t (seconds).
+// Frames are captured by render.js, so nothing here depends on real time.
+const W = 1920, H = 1080, DURATION = 12;
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const logo = new Image(); logo.src = 'logo.png';
+const wordmark = new Image(); wordmark.src = 'wordmark.png'; // red pixel “spidyy.io” wordmark
+
+const C = {
+  bg: '#07080c', panel: '#12141c', panel2: '#191c27', line: '#272b3a', text: '#eef0f7', text2: '#a3a9bb', text3: '#6d7489',
+  violet: '#8b6cff', violet2: '#b39dff', mint: '#5eeaaa', cyan: '#35d0ff', pink: '#ff4f9a', blue: '#4aa8ff', amber: '#f5b546', ok: '#3ecf8e', red: '#ff3130',
+};
+const FONT = 'system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif';
+
+// ---------- helpers ----------
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const easeBack = (x) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const lerp = (a, b, x) => a + (b - a) * x;
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function text(s, x, y, size, color, weight = 600, align = 'left') {
+  ctx.font = `${weight} ${size}px ${FONT}`; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);
+}
+const sceneAlpha = (t, a, b, f = 0.35) => Math.min(prog(t, a, a + f), 1 - prog(t, b - f, b));
+const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+
+function drawWordmark(cx, cy, height) {
+  if (!wordmark.complete || !wordmark.naturalWidth) return;
+  const w = (wordmark.naturalWidth / wordmark.naturalHeight) * height;
+  ctx.drawImage(wordmark, cx - w / 2, cy - height / 2, w, height);
+}
+
+function background(t) {
+  const g = ctx.createRadialGradient(W / 2, H * 0.45, 80, W / 2, H / 2, W * 0.75);
+  g.addColorStop(0, '#141228'); g.addColorStop(0.55, '#0a0b12'); g.addColorStop(1, '#050608');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const grow = easeOut(prog(t, 0, 1.6));
+  ctx.save(); ctx.translate(W / 2, H * 0.46); ctx.rotate(t * 0.01);
+  ctx.strokeStyle = 'rgba(139,108,255,0.10)'; ctx.lineWidth = 1.2;
+  const spokes = 14, R = 1100 * grow;
+  for (let i = 0; i < spokes; i++) { const a = (i / spokes) * Math.PI * 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * R, Math.sin(a) * R); ctx.stroke(); }
+  for (let r = 90; r < R; r += 95) {
+    ctx.beginPath();
+    for (let i = 0; i <= spokes; i++) { const a = (i / spokes) * Math.PI * 2; const r2 = r * (0.94 + 0.06 * Math.cos(i * 1.7)); const x = Math.cos(a) * r2, y = Math.sin(a) * r2; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Stick-figure crawler, the same style as Spidyy's in-tab spider.
+function crawler(x, y, t, s = 1) {
+  ctx.save(); ctx.lineCap = 'round';
+  const R = 78 * s;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.2;
+    const step = Math.sin(t * 9 + i * Math.PI * 0.5) * 0.18;
+    const fx = x + Math.cos(a + step) * R, fy = y + Math.sin(a + step) * R * 0.8;
+    const mx = (x + fx) / 2, my = (y + fy) / 2, dx = fx - x, dy = fy - y, len = Math.hypot(dx, dy) || 1, bend = i % 2 ? 1 : -1;
+    const kx = mx + (-dy / len) * 24 * s * bend, ky = my + (dx / len) * 24 * s * bend - 14 * s;
+    ctx.strokeStyle = C.blue; ctx.lineWidth = 3 * s;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(kx, ky); ctx.lineTo(fx, fy); ctx.stroke();
+    ctx.fillStyle = C.pink; ctx.beginPath(); ctx.arc(kx, ky, 4.5 * s, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(fx, fy, 3.8 * s, 0, 7); ctx.fill();
+  }
+  const core = [[0, 0], [-11, -6], [9, -9], [12, 6], [-6, 11], [2, -15], [-14, 5]].map(([a, b]) => [a * 1.8 * s, b * 1.8 * s]);
+  ctx.strokeStyle = C.blue; ctx.lineWidth = 2.6 * s; ctx.beginPath();
+  for (let i = 1; i < core.length; i++) { ctx.moveTo(x, y); ctx.lineTo(x + core[i][0], y + core[i][1]); }
+  ctx.stroke();
+  ctx.fillStyle = C.pink;
+  core.forEach((c, i) => { ctx.beginPath(); ctx.arc(x + c[0], y + c[1], (i ? 4 : 7) * s, 0, 7); ctx.fill(); });
+  ctx.restore();
+}
+
+function stepTitle(t, a, n, label) {
+  const k = easeOut(prog(t, a, a + 0.5));
+  ctx.save(); ctx.globalAlpha *= k;
+  const x = 140 - (1 - k) * 40, y = 120;
+  rr(x, y - 30, 60, 60, 18); ctx.fillStyle = C.violet; ctx.fill();
+  text(String(n), x + 30, y + 1, 32, '#fff', 800, 'center');
+  text(label, x + 92, y, 50, C.text, 750);
+  ctx.restore();
+}
+
+function cursorAt(x, y, click) {
+  ctx.save(); ctx.translate(x, y);
+  if (click > 0) { ctx.strokeStyle = `rgba(139,108,255,${1 - click})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(4, 4, 14 + click * 40, 0, 7); ctx.stroke(); }
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 40); ctx.lineTo(11, 30); ctx.lineTo(19, 47); ctx.lineTo(26, 44); ctx.lineTo(18, 27); ctx.lineTo(32, 27); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+
+// ---------- clip 2: no MCP / no API, your logins stay yours (12s) ----------
+const APPS = [
+  { icon: '▶️', name: 'YouTube', hue: 0 },
+  { icon: '✉️', name: 'Gmail', hue: 210 },
+  { icon: '📣', name: 'Ads Manager', hue: 330 },
+  { icon: '👽', name: 'Reddit', hue: 18 },
+  { icon: '📝', name: 'Docs', hue: 220 },
+];
+const PLUMBING = ['MCP server', 'API key', 'OAuth app', 'Webhook', 'SDK', 'Connector'];
+
+// Title that starts with the pixel wordmark, e.g. [spidyy.io] just uses your apps…
+function wordmarkTitle(rest, y, a, size = 60) {
+  if (!wordmark.naturalWidth) return;
+  ctx.save(); ctx.globalAlpha *= a;
+  const wh = size * 1.15, ww = (wordmark.naturalWidth / wordmark.naturalHeight) * wh;
+  ctx.font = `800 ${size}px ${FONT}`; const tw = ctx.measureText(rest).width;
+  const total = ww + 22 + tw, x0 = W / 2 - total / 2;
+  ctx.drawImage(wordmark, x0, y - wh / 2 - 2, ww, wh);
+  text(rest, x0 + ww + 22, y, size, C.text, 800, 'left');
+  ctx.restore();
+}
+
+function bigTitle(s, y, a, size = 64, color = C.text) {
+  ctx.save(); ctx.globalAlpha *= a; text(s, W / 2, y, size, color, 800, 'center'); ctx.restore();
+}
+
+function appColumn(t, x, touched) {
+  APPS.forEach((ap, i) => {
+    const y = 250 + i * 140;
+    const lit = touched(i);
+    rr(x, y, 400, 110, 22); ctx.fillStyle = C.panel; ctx.fill();
+    ctx.strokeStyle = lit ? C.cyan : C.line; ctx.lineWidth = lit ? 3.5 : 2; ctx.stroke();
+    rr(x + 18, y + 18, 74, 74, 18); ctx.fillStyle = `hsl(${ap.hue},55%,45%)`; ctx.fill();
+    text(ap.icon, x + 55, y + 57, 40, '#fff', 400, 'center');
+    text(ap.name, x + 116, y + 57, 34, C.text, 750);
+  });
+}
+
+function sceneNoApi(t) {
+  const a = sceneAlpha(t, 0, 5.5, 0.35) + (t < 0.35 ? 1 - prog(t, 0, 0.35) : 0);
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = clamp(t < 0.35 ? 1 : a);
+  const phase2 = prog(t, 3.2, 3.6);
+  bigTitle('Most AI agents need all this plumbing…', 120, 1 - phase2, 60, C.text2);
+  wordmarkTitle('just uses your apps, like you do', 120, phase2, 56);
+  const appsX = 1360;
+  // Left: an "AI" box (first) or the Spidyy crawler (second half)
+  const aiX = 360, aiY = 530;
+  ctx.save(); ctx.globalAlpha *= 1 - phase2;
+  rr(aiX - 130, aiY - 90, 260, 180, 30); ctx.fillStyle = C.panel2; ctx.fill(); ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.stroke();
+  text('🤖', aiX, aiY - 20, 64, '#fff', 400, 'center'); text('AI agent', aiX, aiY + 50, 30, C.text2, 700, 'center');
+  ctx.restore();
+  // Tangle of integration plumbing that gets struck out.
+  const strike = prog(t, 2.2, 2.7), fall = prog(t, 2.7, 3.4);
+  PLUMBING.forEach((p, i) => {
+    const appear = easeOut(prog(t, 0.3 + i * 0.22, 0.7 + i * 0.22));
+    if (appear <= 0) return;
+    const px = 700 + (i % 2) * 280 + rnd(i) * 40, py = 300 + i * 85 + fall * fall * (500 + i * 60);
+    const target = 250 + ((i * 2) % 5) * 140 + 55;
+    ctx.save(); ctx.globalAlpha *= appear * (1 - fall);
+    ctx.strokeStyle = strike > 0 ? 'rgba(255,92,122,0.5)' : 'rgba(139,150,180,0.45)'; ctx.lineWidth = 2; ctx.setLineDash([8, 8]);
+    ctx.beginPath(); ctx.moveTo(aiX + 130, aiY); ctx.bezierCurveTo(px - 100, aiY, px - 100, py, px, py + 28); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(px + 230, py + 28); ctx.bezierCurveTo(appsX - 120, py + 28, appsX - 120, target, appsX, target); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = `700 28px ${FONT}`; const w = ctx.measureText(p).width + 44;
+    rr(px, py, Math.max(230, w), 56, 14); ctx.fillStyle = strike > 0 ? 'rgba(80,20,30,0.95)' : C.panel2; ctx.fill();
+    ctx.strokeStyle = strike > 0 ? '#ff5c7a' : C.line; ctx.lineWidth = 2; ctx.stroke();
+    text(p, px + 22, py + 29, 28, strike > 0 ? '#ffb3c1' : C.text2, 700);
+    if (strike > 0) { ctx.strokeStyle = '#ff5c7a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(px + 14, py + 29); ctx.lineTo(px + 14 + (Math.max(230, w) - 28) * strike, py + 29); ctx.stroke(); }
+    ctx.restore();
+  });
+  // Big red cross over the plumbing
+  if (strike > 0 && fall < 1) {
+    ctx.save(); ctx.globalAlpha *= 1 - fall; ctx.strokeStyle = '#ff3130'; ctx.lineWidth = 16; ctx.lineCap = 'round';
+    const cx = 960, cy = 560, s = 230 * easeOut(strike);
+    ctx.beginPath(); ctx.moveTo(cx - s, cy - s); ctx.lineTo(cx + s, cy + s); ctx.moveTo(cx + s, cy - s); ctx.lineTo(cx - s, cy + s); ctx.stroke(); ctx.restore();
+  }
+  // Second half: the spider walks straight to the apps and touches each one.
+  const walk = prog(t, 3.5, 5.2) * (APPS.length - 1);
+  const i0 = Math.floor(walk), f = easeInOut(walk - i0);
+  const sy = 250 + lerp(i0, Math.min(i0 + 1, APPS.length - 1), f) * 140 + 55;
+  const sx = lerp(aiX, appsX - 40, easeOut(prog(t, 3.3, 3.8)));
+  appColumn(t, appsX, (i) => phase2 > 0.5 && i <= walk + 0.2);
+  if (phase2 > 0) {
+    ctx.save(); ctx.globalAlpha *= phase2;
+    if (logo.complete) ctx.drawImage(logo, aiX - 110, aiY - 120, 220, 220);
+    ctx.strokeStyle = 'rgba(53,208,255,0.75)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(aiX + 90, aiY); ctx.lineTo(sx, sy); ctx.stroke();
+    crawler(sx, sy, t, 1.0);
+    ['click', 'type', 'scroll', 'read', 'upload'].forEach((w, i) => {
+      const at = 3.6 + i * 0.34, p = prog(t, at, at + 1.1);
+      if (p <= 0 || p >= 1) return;
+      ctx.save(); ctx.globalAlpha *= 1 - p; ctx.translate(appsX - 170 - p * 60, 250 + i * 140 + 20 - p * 40);
+      ctx.font = `800 34px ${FONT}`; const ww = ctx.measureText(w).width + 26;
+      rr(-10, -30, ww, 56, 8); ctx.fillStyle = i % 2 ? C.cyan : C.pink; ctx.fill(); text(w, 3, -2, 34, i % 2 ? '#06131c' : '#fff', 800);
+      ctx.restore();
+    });
+    const pill = easeOut(prog(t, 4.3, 4.8));
+    ctx.globalAlpha *= pill;
+    rr(W / 2 - 430, 940, 860, 84, 42); ctx.fillStyle = 'rgba(139,108,255,0.18)'; ctx.fill(); ctx.strokeStyle = C.violet; ctx.lineWidth = 2.5; ctx.stroke();
+    text('No MCP  ·  No API keys  ·  No integrations', W / 2, 983, 36, C.violet2, 800, 'center');
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function sceneLogins(t) {
+  const a = sceneAlpha(t, 5.4, 10.4);
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  bigTitle('Your logins stay yours', 120, easeOut(prog(t, 5.5, 6.0)), 64);
+  // Browser with a sign-in form the USER fills in.
+  const bx = 150, by = 230, bw = 900, bh = 640;
+  ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 60;
+  rr(bx, by, bw, bh, 22); ctx.fillStyle = '#f7f8fb'; ctx.fill(); ctx.shadowBlur = 0;
+  ctx.save(); rr(bx, by, bw, bh, 22); ctx.clip();
+  ctx.fillStyle = '#e8eaf0'; ctx.fillRect(bx, by, bw, 64);
+  ['#ff5f57', '#febc2e', '#28c840'].forEach((c, i) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(bx + 30 + i * 26, by + 32, 8, 0, 7); ctx.fill(); });
+  rr(bx + 120, by + 14, bw - 160, 36, 18); ctx.fillStyle = '#fff'; ctx.fill(); text('🔒 accounts.google.com', bx + 140, by + 32, 20, '#5b6075', 500);
+  const signedIn = prog(t, 7.6, 7.9);
+  if (signedIn < 1) {
+    ctx.globalAlpha = a * (1 - signedIn);
+    text('Sign in', bx + bw / 2, by + 150, 44, '#1f2330', 800, 'center');
+    const fx = bx + 160, fw = bw - 320;
+    rr(fx, by + 220, fw, 70, 12); ctx.strokeStyle = '#c9ccd6'; ctx.lineWidth = 2; ctx.stroke();
+    const email = 'you@gmail.com'.slice(0, Math.floor(13 * prog(t, 6.0, 6.6)));
+    text(email || 'Email', fx + 24, by + 255, 28, email ? '#1f2330' : '#9aa0b0', 500);
+    rr(fx, by + 320, fw, 70, 12); ctx.stroke();
+    const dots = Math.floor(10 * prog(t, 6.7, 7.3));
+    text(dots ? '•'.repeat(dots) : 'Password', fx + 24, by + 357, dots ? 34 : 28, dots ? '#1f2330' : '#9aa0b0', 700);
+    rr(fx + fw - 200, by + 430, 200, 64, 14); ctx.fillStyle = '#1a73e8'; ctx.fill(); text('Next', fx + fw - 100, by + 462, 28, '#fff', 700, 'center');
+    // the user's own cursor
+    const m = easeInOut(prog(t, 7.2, 7.5));
+    cursorAt(lerp(fx + fw - 260, fx + fw - 110, m), lerp(by + 360, by + 470, m), prog(t, 7.5, 7.9));
+    ctx.globalAlpha = a * (1 - signedIn);
+    rr(bx + 30, by + bh - 90, 300, 56, 28); ctx.fillStyle = 'rgba(26,115,232,0.12)'; ctx.fill(); text('👤 You sign in', bx + 54, by + bh - 62, 28, '#1a73e8', 800);
+  }
+  if (signedIn > 0) {
+    ctx.globalAlpha = a * signedIn;
+    text('✓ Signed in', bx + bw / 2, by + 260, 56, '#1e9e64', 800, 'center');
+    text('It never reads or types your password', bx + bw / 2, by + 340, 28, '#5b6075', 600, 'center');
+  }
+  ctx.restore();
+  // Spider waits outside the window until you're signed in, then steps in.
+  const enter = easeInOut(prog(t, 7.9, 8.6));
+  const sx = lerp(bx + bw + 120, bx + bw - 180, enter), sy = by + bh - 120;
+  ctx.globalAlpha = a;
+  ctx.strokeStyle = 'rgba(179,157,255,0.5)'; ctx.setLineDash([10, 10]); ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(bx + bw + 40, by + 40); ctx.lineTo(bx + bw + 40, by + bh - 40); ctx.stroke(); ctx.setLineDash([]);
+  crawler(sx, sy, t * (enter > 0 && enter < 1 ? 1 : 0.15), 0.95);
+  if (enter <= 0) { rr(sx - 80, sy - 150, 160, 44, 22); ctx.fillStyle = C.panel2; ctx.fill(); text('⏸ waiting', sx, sy - 128, 22, C.text2, 700, 'center'); }
+  // Checklist
+  const items = ['🔒  Passwords never shared with the AI', '🖥  Runs on your own computer', '🗂  Only works in tabs it opens', '✋  Asks before posting, paying or sending'];
+  items.forEach((s, i) => {
+    const p = easeOut(prog(t, 6.2 + i * 0.6, 6.6 + i * 0.6));
+    ctx.save(); ctx.globalAlpha = a * p;
+    const x = 1150 + (1 - p) * 30, y = 330 + i * 130;
+    rr(x, y - 50, 640, 100, 22); ctx.fillStyle = C.panel; ctx.fill(); ctx.strokeStyle = 'rgba(62,207,142,0.45)'; ctx.lineWidth = 2.5; ctx.stroke();
+    text(s, x + 32, y, 30, C.text, 700);
+    ctx.restore();
+  });
+  ctx.restore();
+}
+
+function sceneEnd(t) {
+  const a = easeOut(prog(t, 10.2, 10.8));
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  const size = 260;
+  ctx.shadowColor = 'rgba(94,234,170,0.35)'; ctx.shadowBlur = 60;
+  if (logo.complete) ctx.drawImage(logo, W / 2 - size / 2, 300 - size / 2 + (1 - a) * 30, size, size);
+  ctx.shadowBlur = 0;
+  drawWordmark(W / 2, 560, 115);
+  text('No MCP. No API. Your logins stay yours.', W / 2, 690, 46, C.text, 700, 'center');
+  ctx.restore();
+}
+
+function render(t) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.clearRect(0, 0, W, H);
+  background(t + 2);
+  sceneNoApi(t);
+  sceneLogins(t);
+  sceneEnd(t);
+}
+window.__duration = 12;
+window.__render = render;
+const loaded = (img) => new Promise((r) => (img.complete && img.naturalWidth ? r() : (img.onload = r)));
+window.__ready = Promise.all([loaded(logo), loaded(wordmark)]);
+if (!location.search.includes('capture')) {
+  const start = performance.now();
+  const loop = () => { render(((performance.now() - start) / 1000) % DURATION); requestAnimationFrame(loop); };
+  window.__ready.then(loop);
+}
+</script>
+</body>
+</html>

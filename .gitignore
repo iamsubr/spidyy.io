@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+# local app data, keys and browser profiles never belong in the repo
+secrets.json
+browser-profile/

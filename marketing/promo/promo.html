@@ -1,0 +1,334 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Spidyy promo</title>
+<style>
+  html, body { margin: 0; background: #07080c; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+// Deterministic 20-second promo: render(t) draws the frame at time t (seconds).
+// Frames are captured by render.js, so nothing here depends on real time.
+const W = 1920, H = 1080, DURATION = 20;
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const logo = new Image(); logo.src = 'logo.png';
+const wordmark = new Image(); wordmark.src = 'wordmark.png'; // red pixel “spidyy.io” wordmark
+
+const C = {
+  bg: '#07080c', panel: '#12141c', panel2: '#191c27', line: '#272b3a', text: '#eef0f7', text2: '#a3a9bb', text3: '#6d7489',
+  violet: '#8b6cff', violet2: '#b39dff', mint: '#5eeaaa', cyan: '#35d0ff', pink: '#ff4f9a', blue: '#4aa8ff', amber: '#f5b546', ok: '#3ecf8e', red: '#ff3130',
+};
+const FONT = 'system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif';
+
+// ---------- helpers ----------
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const easeBack = (x) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const lerp = (a, b, x) => a + (b - a) * x;
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function text(s, x, y, size, color, weight = 600, align = 'left') {
+  ctx.font = `${weight} ${size}px ${FONT}`; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);
+}
+const sceneAlpha = (t, a, b, f = 0.35) => Math.min(prog(t, a, a + f), 1 - prog(t, b - f, b));
+const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+
+function drawWordmark(cx, cy, height) {
+  if (!wordmark.complete || !wordmark.naturalWidth) return;
+  const w = (wordmark.naturalWidth / wordmark.naturalHeight) * height;
+  ctx.drawImage(wordmark, cx - w / 2, cy - height / 2, w, height);
+}
+
+function background(t) {
+  const g = ctx.createRadialGradient(W / 2, H * 0.45, 80, W / 2, H / 2, W * 0.75);
+  g.addColorStop(0, '#141228'); g.addColorStop(0.55, '#0a0b12'); g.addColorStop(1, '#050608');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const grow = easeOut(prog(t, 0, 1.6));
+  ctx.save(); ctx.translate(W / 2, H * 0.46); ctx.rotate(t * 0.01);
+  ctx.strokeStyle = 'rgba(139,108,255,0.10)'; ctx.lineWidth = 1.2;
+  const spokes = 14, R = 1100 * grow;
+  for (let i = 0; i < spokes; i++) { const a = (i / spokes) * Math.PI * 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * R, Math.sin(a) * R); ctx.stroke(); }
+  for (let r = 90; r < R; r += 95) {
+    ctx.beginPath();
+    for (let i = 0; i <= spokes; i++) { const a = (i / spokes) * Math.PI * 2; const r2 = r * (0.94 + 0.06 * Math.cos(i * 1.7)); const x = Math.cos(a) * r2, y = Math.sin(a) * r2; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Stick-figure crawler, the same style as Spidyy's in-tab spider.
+function crawler(x, y, t, s = 1) {
+  ctx.save(); ctx.lineCap = 'round';
+  const R = 78 * s;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.2;
+    const step = Math.sin(t * 9 + i * Math.PI * 0.5) * 0.18;
+    const fx = x + Math.cos(a + step) * R, fy = y + Math.sin(a + step) * R * 0.8;
+    const mx = (x + fx) / 2, my = (y + fy) / 2, dx = fx - x, dy = fy - y, len = Math.hypot(dx, dy) || 1, bend = i % 2 ? 1 : -1;
+    const kx = mx + (-dy / len) * 24 * s * bend, ky = my + (dx / len) * 24 * s * bend - 14 * s;
+    ctx.strokeStyle = C.blue; ctx.lineWidth = 3 * s;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(kx, ky); ctx.lineTo(fx, fy); ctx.stroke();
+    ctx.fillStyle = C.pink; ctx.beginPath(); ctx.arc(kx, ky, 4.5 * s, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(fx, fy, 3.8 * s, 0, 7); ctx.fill();
+  }
+  const core = [[0, 0], [-11, -6], [9, -9], [12, 6], [-6, 11], [2, -15], [-14, 5]].map(([a, b]) => [a * 1.8 * s, b * 1.8 * s]);
+  ctx.strokeStyle = C.blue; ctx.lineWidth = 2.6 * s; ctx.beginPath();
+  for (let i = 1; i < core.length; i++) { ctx.moveTo(x, y); ctx.lineTo(x + core[i][0], y + core[i][1]); }
+  ctx.stroke();
+  ctx.fillStyle = C.pink;
+  core.forEach((c, i) => { ctx.beginPath(); ctx.arc(x + c[0], y + c[1], (i ? 4 : 7) * s, 0, 7); ctx.fill(); });
+  ctx.restore();
+}
+
+function stepTitle(t, a, n, label) {
+  const k = easeOut(prog(t, a, a + 0.5));
+  ctx.save(); ctx.globalAlpha *= k;
+  const x = 140 - (1 - k) * 40, y = 120;
+  rr(x, y - 30, 60, 60, 18); ctx.fillStyle = C.violet; ctx.fill();
+  text(String(n), x + 30, y + 1, 32, '#fff', 800, 'center');
+  text(label, x + 92, y, 50, C.text, 750);
+  ctx.restore();
+}
+
+function cursorAt(x, y, click) {
+  ctx.save(); ctx.translate(x, y);
+  if (click > 0) { ctx.strokeStyle = `rgba(139,108,255,${1 - click})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(4, 4, 14 + click * 40, 0, 7); ctx.stroke(); }
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 40); ctx.lineTo(11, 30); ctx.lineTo(19, 47); ctx.lineTo(26, 44); ctx.lineTo(18, 27); ctx.lineTo(32, 27); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+// What Spidyy does — used across the middle scenes.
+const SKILLS = [
+  { icon: '📣', name: 'Paid ads', tool: 'Ads Manager', done: 'Campaign set up', hue: 330 },
+  { icon: '▶️', name: 'YouTube SEO', tool: 'YouTube Studio', done: '12 titles optimised', hue: 0 },
+  { icon: '👽', name: 'Reddit', tool: 'Reddit', done: '6 replies drafted', hue: 18 },
+  { icon: '💬', name: 'Socials', tool: 'Instagram · X · LinkedIn', done: 'Posts scheduled', hue: 280 },
+  { icon: '🛡️', name: 'Reputation', tool: 'ORM · reviews & mentions', done: '48 mentions tracked', hue: 160 },
+  { icon: '💻', name: 'Code', tool: 'VS Code · GitHub', done: 'Bug fixed · tests pass', hue: 210 },
+  { icon: '🎬', name: 'Video editing', tool: 'CapCut · Premiere', done: 'Reel exported', hue: 262 },
+  { icon: '✍️', name: 'Writing', tool: 'Docs · Notion', done: 'Blog post drafted', hue: 45 },
+];
+
+// ---------- scenes ----------
+function sceneIntro(t) {
+  const a = t < 0.4 ? 1 : sceneAlpha(t, 0, 3.3, 0.4);
+  ctx.save(); ctx.globalAlpha = a;
+  const d = easeBack(prog(t, 0.15, 1.35));
+  const size = 360, cx = W / 2, cy = lerp(-260, 370, d);
+  ctx.strokeStyle = 'rgba(179,157,255,0.6)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, cy - size * 0.42); ctx.stroke();
+  const swing = Math.sin(t * 3) * 0.04 * (1 - prog(t, 1.3, 2.4));
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(swing);
+  ctx.shadowColor = 'rgba(94,234,170,0.35)'; ctx.shadowBlur = 60;
+  if (logo.complete) ctx.drawImage(logo, -size / 2, -size / 2, size, size);
+  ctx.restore();
+  const w = easeOut(prog(t, 1.25, 1.9));
+  ctx.globalAlpha = a * w;
+  drawWordmark(W / 2, 690 + (1 - w) * 30, 130);
+  ctx.globalAlpha = a * easeOut(prog(t, 1.8, 2.4));
+  text('Your AI that does the work, across the web and your computer', W / 2, 815, 42, C.text2, 500, 'center');
+  ctx.restore();
+}
+
+function sceneDescribe(t) {
+  const a = sceneAlpha(t, 3.3, 7.3);
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  stepTitle(t, 3.4, 1, 'Ask for anything');
+  const k = easeOut(prog(t, 3.5, 4.0));
+  const bx = 360, by = 400 + (1 - k) * 40, bw = 1200, bh = 230;
+  ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 50;
+  rr(bx, by, bw, bh, 28); ctx.fillStyle = C.panel; ctx.fill(); ctx.shadowBlur = 0;
+  ctx.strokeStyle = '#3b3270'; ctx.lineWidth = 2.5; ctx.stroke();
+  // Three requests typed one after another, each across a different job.
+  const prompts = [
+    [3.9, 5.0, 'Launch Meta ads for my new course'],
+    [5.1, 6.0, 'Fix SEO on my YouTube channel'],
+    [6.1, 6.9, 'Reply to bad reviews about my brand'],
+  ];
+  let typed = '';
+  for (const [s, e, p] of prompts) if (t >= s) typed = p.slice(0, Math.floor(p.length * prog(t, s, s + (e - s) * 0.7)));
+  text(typed, bx + 50, by + 85, 52, C.text, 500);
+  ctx.font = `500 52px ${FONT}`;
+  const cw = ctx.measureText(typed).width;
+  if (Math.floor(t * 2.5) % 2 === 0) { ctx.fillStyle = C.violet2; ctx.fillRect(bx + 54 + cw, by + 58, 4, 54); }
+  // Chips light up for whichever job is being described.
+  const chips = ['📣 Ads', '▶️ YouTube', '🛡️ ORM', '💻 Code', '🎬 Video'];
+  const activeChip = t < 5.05 ? 0 : t < 6.05 ? 1 : 2;
+  let cx = bx + 50;
+  ctx.globalAlpha = a * easeOut(prog(t, 4.0, 4.5));
+  chips.forEach((c, i) => {
+    ctx.font = `600 26px ${FONT}`; const w = ctx.measureText(c).width + 40;
+    rr(cx, by + 150, w, 50, 12); ctx.fillStyle = i === activeChip ? 'rgba(139,108,255,0.22)' : C.panel2; ctx.fill();
+    ctx.strokeStyle = i === activeChip ? C.violet : C.line; ctx.lineWidth = 2; ctx.stroke();
+    text(c, cx + 20, by + 176, 26, i === activeChip ? C.violet2 : C.text2, 600); cx += w + 14;
+  });
+  const press = prog(t, 6.85, 6.95) - prog(t, 6.95, 7.1);
+  const sx = bx + bw - 230, sy = by + 145, sw = 190, sh = 62;
+  ctx.globalAlpha = a;
+  rr(sx, sy + press * 4, sw, sh, 16); ctx.fillStyle = C.violet; ctx.fill();
+  text('Start  ▶', sx + sw / 2, sy + sh / 2 + press * 4, 28, '#fff', 700, 'center');
+  const m = easeInOut(prog(t, 6.3, 6.85));
+  cursorAt(lerp(1500, sx + sw * 0.55, m), lerp(900, sy + sh * 0.55, m), prog(t, 6.9, 7.3));
+  ctx.restore();
+}
+
+function sceneWork(t) {
+  const a = sceneAlpha(t, 7.3, 12.7);
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  stepTitle(t, 7.4, 2, 'It crawls, clicks and gets it done');
+  // 4×2 grid of jobs Spidyy works through, in real apps and sites.
+  const gx = 140, gy = 220, tw = 300, th = 340, gap = 24;
+  const tiles = SKILLS.map((s, i) => ({ ...s, x: gx + (i % 4) * (tw + gap), y: gy + Math.floor(i / 4) * (th + gap), i }));
+  const per = 0.5, start = 7.7;
+  tiles.forEach((tl) => {
+    const lit = t >= start + tl.i * per;
+    const done = t >= start + tl.i * per + 0.45;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 30;
+    rr(tl.x, tl.y, tw, th, 22); ctx.fillStyle = C.panel; ctx.fill(); ctx.shadowBlur = 0;
+    // app "screen" mock
+    const g = ctx.createLinearGradient(tl.x, tl.y, tl.x + tw, tl.y + 170);
+    g.addColorStop(0, `hsla(${tl.hue},60%,55%,${lit ? 0.85 : 0.35})`); g.addColorStop(1, `hsla(${tl.hue + 30},55%,32%,${lit ? 0.85 : 0.35})`);
+    rr(tl.x + 16, tl.y + 16, tw - 32, 160, 14); ctx.fillStyle = g; ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    for (let k = 0; k < 3; k++) { rr(tl.x + 34, tl.y + 44 + k * 34, (tw - 100) * (0.55 + 0.4 * rnd(tl.i * 7 + k)), 14, 7); ctx.fill(); }
+    text(tl.icon, tl.x + 34, tl.y + 216, 40, '#fff', 400);
+    text(tl.name, tl.x + 84, tl.y + 216, 30, C.text, 750);
+    text(tl.tool, tl.x + 24, tl.y + 262, 22, C.text3, 600);
+    if (done) {
+      rr(tl.x + 20, tl.y + 286, tw - 40, 36, 10); ctx.fillStyle = 'rgba(62,207,142,0.14)'; ctx.fill();
+      text('✓ ' + tl.done, tl.x + 32, tl.y + 304, 18, C.ok, 700);
+    } else if (lit) text('working…', tl.x + 24, tl.y + 304, 20, C.amber, 700);
+    if (lit) { ctx.strokeStyle = done ? C.cyan : C.pink; ctx.lineWidth = done ? 3 : 4; rr(tl.x - 6, tl.y - 6, tw + 12, th + 12, 26); ctx.stroke(); }
+    ctx.restore();
+  });
+  // the spider hops from job to job
+  const walk = clamp((t - start) / per, 0, tiles.length - 1);
+  const i0 = Math.floor(walk), f = easeInOut(walk - i0);
+  const A = tiles[i0], B = tiles[Math.min(i0 + 1, tiles.length - 1)];
+  const sx = lerp(A.x, B.x, f) + tw / 2, sy = lerp(A.y, B.y, f) + 100;
+  crawler(sx, sy, t, 1.25);
+  // pop-out labels like the real in-page overlay
+  tiles.forEach((tl) => {
+    const at = start + tl.i * per + 0.1, p = prog(t, at, at + 1.3);
+    if (p <= 0 || p >= 1) return;
+    ctx.save(); ctx.globalAlpha = a * (1 - p);
+    ctx.translate(tl.x + 60 + p * 70, tl.y + 40 - p * 70); ctx.rotate(-0.06 + p * 0.1);
+    const s = tl.name, size = 34;
+    ctx.font = `800 ${size}px ${FONT}`; const w = ctx.measureText(s).width + 26;
+    const col = tl.i % 2 ? C.cyan : C.pink;
+    rr(-10, -30, w, 58, 8); ctx.fillStyle = col; ctx.fill(); text(s, 3, 0, size, col === C.cyan ? '#06131c' : '#fff', 800);
+    ctx.restore();
+  });
+  ctx.restore();
+}
+
+function sceneApprove(t) {
+  const a = sceneAlpha(t, 12.7, 16.5);
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  stepTitle(t, 12.8, 3, 'Asks before anything that matters');
+  const steps = ['Researched the audience', 'Wrote 3 ad variants', 'Set up the campaign in Ads Manager'];
+  steps.forEach((s, i) => {
+    const p = easeOut(prog(t, 13.0 + i * 0.35, 13.4 + i * 0.35));
+    ctx.save(); ctx.globalAlpha = a * p;
+    const y = 330 + i * 92;
+    rr(160, y - 34, 720, 68, 16); ctx.fillStyle = C.panel; ctx.fill(); ctx.strokeStyle = C.line; ctx.stroke();
+    ctx.fillStyle = C.ok; ctx.beginPath(); ctx.arc(205, y, 17, 0, 7); ctx.fill(); text('✓', 205, y + 1, 22, '#06130c', 900, 'center');
+    text(s, 245, y, 30, C.text, 600);
+    ctx.restore();
+  });
+  const k = easeBack(prog(t, 13.6, 14.2));
+  const x = 980, y = 300 + (1 - k) * 60, w = 800, h = 360;
+  const approved = prog(t, 15.1, 15.35);
+  ctx.globalAlpha = a * clamp(k);
+  ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 50;
+  rr(x, y, w, h, 26); ctx.fillStyle = approved > 0 ? 'rgba(20,40,32,0.98)' : 'rgba(42,34,16,0.98)'; ctx.fill(); ctx.shadowBlur = 0;
+  ctx.strokeStyle = approved > 0 ? C.ok : C.amber; ctx.lineWidth = 3; ctx.stroke();
+  text(approved > 0 ? '✓  Approved' : '⚠  Needs your approval', x + 44, y + 64, 36, approved > 0 ? C.ok : '#f3d28f', 800);
+  text('Publish the ad campaign', x + 44, y + 136, 32, C.text2, 500);
+  text('Budget ₹5,000 / day?', x + 44, y + 184, 40, C.text, 750);
+  if (approved <= 0) {
+    const press = prog(t, 14.85, 15.0);
+    rr(x + 44, y + 250 + press * 3, 200, 66, 16); ctx.fillStyle = C.violet; ctx.fill(); text('Approve', x + 144, y + 284 + press * 3, 30, '#fff', 700, 'center');
+    rr(x + 264, y + 250, 170, 66, 16); ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.stroke(); text('Reject', x + 349, y + 284, 30, '#ff8f8f', 700, 'center');
+  } else text('Nothing is published, paid or sent without you.', x + 44, y + 284, 27, C.text2, 500);
+  const m = easeInOut(prog(t, 14.2, 14.85));
+  ctx.globalAlpha = a;
+  if (t < 15.6) cursorAt(lerp(1700, x + 150, m), lerp(950, y + 290, m), prog(t, 14.9, 15.4));
+  ctx.restore();
+}
+
+function sceneResults(t) {
+  const a = sceneAlpha(t, 16.5, 18.6);
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  stepTitle(t, 16.6, 4, 'Real work, checked and done');
+  const results = [
+    ['📣', 'Ad campaign live', '3 variants · ₹5,000/day'],
+    ['▶️', 'YouTube SEO', '12 videos re-optimised'],
+    ['🛡️', 'Reputation', '48 mentions handled'],
+    ['💻', 'Code', 'Bug fixed · tests pass'],
+    ['🎬', 'Video', '30s reel exported'],
+    ['✍️', 'Writing', 'Blog post ready'],
+  ];
+  results.forEach(([icon, title, sub], i) => {
+    const p = easeOut(prog(t, 16.7 + i * 0.12, 17.1 + i * 0.12));
+    ctx.save(); ctx.globalAlpha = a * p;
+    const x = 160 + (i % 3) * 540, y = 250 + Math.floor(i / 3) * 250 + (1 - p) * 30;
+    rr(x, y, 500, 210, 24); ctx.fillStyle = C.panel; ctx.fill(); ctx.strokeStyle = 'rgba(62,207,142,0.45)'; ctx.lineWidth = 2.5; ctx.stroke();
+    text(icon, x + 36, y + 62, 44, '#fff', 400);
+    text(title, x + 100, y + 62, 34, C.text, 800);
+    text(sub, x + 36, y + 124, 26, C.text2, 500);
+    text('✓ verified', x + 36, y + 170, 22, C.ok, 700);
+    ctx.restore();
+  });
+  ctx.restore();
+}
+
+function sceneOutro(t) {
+  const a = easeOut(prog(t, 18.5, 19.1));
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  const size = 280;
+  ctx.shadowColor = 'rgba(94,234,170,0.35)'; ctx.shadowBlur = 60;
+  if (logo.complete) ctx.drawImage(logo, W / 2 - size / 2, 285 - size / 2 + (1 - a) * 30, size, size);
+  ctx.shadowBlur = 0;
+  drawWordmark(W / 2, 560, 120);
+  text('Describe the destination. It finds the way.', W / 2, 680, 42, C.text, 600, 'center');
+  text('Ads · YouTube SEO · Reddit & socials · ORM · Code · Video · Writing · and more', W / 2, 750, 30, C.text2, 500, 'center');
+  ctx.restore();
+}
+
+function render(t) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.clearRect(0, 0, W, H);
+  background(t);
+  sceneIntro(t);
+  sceneDescribe(t);
+  sceneWork(t);
+  sceneApprove(t);
+  sceneResults(t);
+  sceneOutro(t);
+}
+
+window.__render = render;
+const loaded = (img) => new Promise((r) => (img.complete && img.naturalWidth ? r() : (img.onload = r)));
+window.__ready = Promise.all([loaded(logo), loaded(wordmark)]);
+if (!location.search.includes('capture')) {
+  const start = performance.now();
+  const loop = () => { render(((performance.now() - start) / 1000) % DURATION); requestAnimationFrame(loop); };
+  window.__ready.then(loop);
+}
+</script>
+</body>
+</html>
