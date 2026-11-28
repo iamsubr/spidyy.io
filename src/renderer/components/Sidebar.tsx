@@ -1,4 +1,4 @@
-import { goHome, goSettings, selectTask, useStore } from '../store';
+import { goHome, goKnowledge, goSettings, selectTask, useStore } from '../store';
 import { ago, statusText } from '../util';
 import { Logo, Wordmark } from './Logo';
 
@@ -22,6 +22,7 @@ export function Sidebar() {
       </div>
       <div className="side-actions">
         <button className={`side-btn primary`} onClick={goHome}>＋ New task</button>
+        <button className={`side-btn ${page === 'knowledge' ? 'active' : ''}`} onClick={goKnowledge}>📚 Market knowledge</button>
         <button className={`side-btn ${page === 'settings' ? 'active' : ''}`} onClick={goSettings}>⚙ Settings & permissions</button>
       </div>
       <div className="side-section">History</div>

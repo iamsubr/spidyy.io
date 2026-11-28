@@ -4,6 +4,7 @@ import { Sidebar } from './components/Sidebar';
 import { Home } from './components/Home';
 import { Workspace } from './components/Workspace';
 import { Settings } from './components/Settings';
+import { Knowledge } from './components/Knowledge';
 
 export function App() {
   const page = useStore((s) => s.page);
@@ -18,6 +19,8 @@ export function App() {
           <div className="conn">{connErr ? brandify(connErr) : <>Connecting to the <Wordmark /> runtime…</>}</div>
         ) : page === 'settings' ? (
           <Settings />
+        ) : page === 'knowledge' ? (
+          <Knowledge />
         ) : page === 'task' ? (
           <Workspace />
         ) : (

@@ -72,6 +72,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   authorizedDirs: [],
   requireConfirmation: true,
   browserMode: 'spidyy',
+  knowledgeCapture: true,
 };
 
 type Row = Record<string, unknown>;

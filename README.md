@@ -40,8 +40,8 @@ node dist/runtime/cli.js "Organise the video project files in this folder by pro
 ### Tests
 
 ```bash
-npm test           # unit + integration (40 tests: frontier, scoring, path guard, fs ops, documents, verifier, real-HTTP crawler, orchestrator, macOS helper)
-npm run test:e2e   # real headless Chrome + WebSocket runtime end-to-end (4 tests)
+npm test           # unit + integration + knowledge engine (65 tests)
+npm run test:e2e   # real headless Chrome + WebSocket runtime end-to-end (6 tests)
 ```
 
 ## How it works
@@ -66,6 +66,22 @@ Electron main ── spawns runtime, delivers keys over IPC                 ├�
 * **Safety** — consequential actions (publish/send/submit/purchase/delete/settings) need approval (also auto-detected from button labels); crawled content is wrapped as untrusted data with injection detection; filesystem access is symlink-safe and scoped per task; moves never overwrite and nothing is deleted; everything is audit-logged.
 
 See [docs/architecture/overview.md](docs/architecture/overview.md), [docs/product/capabilities.md](docs/product/capabilities.md) and [docs/development/guide.md](docs/development/guide.md).
+
+## Market Knowledge & Learning Engine
+
+Spidyy remembers what it sees. Pages it crawls are kept as **raw evidence**, facts are extracted into an **append-only market history** (prices, launches, discounts, ads, customer complaints, all with their sources), analytics turn that history into **evidence-backed insights** that keep observed facts apart from interpretation, and your ✓/✗ feedback becomes **versioned, human-validated datasets** for evaluation. No model is trained automatically.
+
+* Desktop: **📚 Market knowledge** in the sidebar (search, price history, evidence, insights, weekly report, feedback).
+* REST API: `http://127.0.0.1:<port>/v1` with workspace API keys and roles, started with the runtime (`SPIDYY_API_PORT`, `SPIDYY_ADMIN_TOKEN`; see `.env.example`).
+* Works fully offline with the rule-based extractor; Claude/OpenAI/Gemini add model-based extraction and narrative.
+
+```bash
+npm run build:ts && npm run kb:migrate   # create/upgrade the knowledge & learning databases
+SPIDYY_API_PORT=8787 SPIDYY_ADMIN_TOKEN=change-me npm run api
+curl -s -X POST localhost:8787/v1/workspaces -H 'authorization: Bearer change-me' -H 'content-type: application/json' -d '{"name":"My brand"}'
+```
+
+Architecture, schema, API reference, security and known gaps: [docs/architecture/market-knowledge.md](docs/architecture/market-knowledge.md). Tests: `npm run test:knowledge`.
 
 ## Branding
 

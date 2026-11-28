@@ -204,6 +204,8 @@ export interface AppSettings {
   requireConfirmation: boolean;
   /** Which Chrome Spidyy operates: its own window/profile, or the user's everyday Chrome. */
   browserMode: 'spidyy' | 'everyday';
+  /** Save explored pages into the local Market Knowledge Base as evidence. */
+  knowledgeCapture: boolean;
 }
 
 export type CapabilityState = 'implemented_tested' | 'implemented' | 'partial' | 'planned' | 'unsupported';

@@ -167,6 +167,18 @@ export function Settings() {
         </div>
 
         <div className="card">
+          <h2>Market knowledge</h2>
+          <p className="help">Save pages Spidyy crawls into the local Market Knowledge Base, so prices, launches and complaints build up as history with their evidence. Stored only on this computer. In “My everyday Chrome” mode, signed-in tab pages are never saved.</p>
+          <div className="field">
+            <label>Save crawled pages</label>
+            <div className="seg">
+              <button className={settings.knowledgeCapture ? 'on' : ''} onClick={() => update({ knowledgeCapture: true })}>On</button>
+              <button className={!settings.knowledgeCapture ? 'on' : ''} onClick={() => update({ knowledgeCapture: false })}>Off</button>
+            </div>
+          </div>
+        </div>
+
+        <div className="card">
           <h2>Safety</h2>
           <p className="help">By default <Wordmark /> asks before any consequential action: publishing, sending, submitting irreversible forms, purchases, payments, deletion or account-setting changes. Purchases, payments and deletions always require approval.</p>
           <div className="field">

@@ -20,6 +20,9 @@ import { OpenAIProvider } from '../intelligence/providers/openai';
 import { GeminiProvider } from '../intelligence/providers/gemini';
 import { CAPABILITIES } from '../capabilities';
 import { logger } from '../util/log';
+import type { KnowledgeService } from '../knowledge/service';
+import { LOCAL_WORKSPACE_ID } from '../knowledge/service';
+import { handleKnowledgeCommand } from '../knowledge/desktopBridge';
 
 export interface Secrets {
   anthropic?: string;
@@ -34,6 +37,9 @@ export class TaskManager {
   private runners = new Map<string, TaskRunner>();
   private active: string | null = null;
   private lastFrameAt = 0;
+
+  knowledge: KnowledgeService | null = null;
+  knowledgeApi: { port: number } | null = null;
 
   constructor(private store: Store, private bus: EventBus, private dataDir: string, private secrets: Secrets, helperPath: string) {
     this.browser = new BrowserOperator(path.join(dataDir, 'browser-profile'), path.join(dataDir, 'downloads'), { mode: () => (process.env.SPIDYY_FORCE_BROWSER_MODE as 'spidyy' | 'everyday' | undefined) || this.store.getSettings().browserMode /* dev override */ });
@@ -57,6 +63,7 @@ export class TaskManager {
 
   setSecrets(s: Secrets) {
     this.secrets = { ...this.secrets, ...s };
+    this.knowledge?.setProvider(this.makeProvider(this.store.getSettings()));
   }
 
   providerStatus() {
@@ -123,6 +130,7 @@ export class TaskManager {
       provider: this.makeProvider(this.store.getSettings()),
       settings: this.store.getSettings(),
       dataDir: this.dataDir,
+      onCapture: (taskId, c) => this.captureToKnowledge(taskId, c),
     });
     if (followUp) runner.followUp = followUp;
     this.runners.set(task.id, runner);
@@ -148,6 +156,21 @@ export class TaskManager {
     const runner = this.start(task, text);
     runner.activity('user', text);
     return true;
+  }
+
+  /**
+   * Saves an explored page into the local Market Knowledge Base (Storage A + processing).
+   * Skipped when disabled, and for tab pages in "everyday Chrome" mode, where the user's signed-in
+   * pages could contain private data.
+   */
+  private captureToKnowledge(taskId: string, c: import('../crawler/engine').CrawlCapture) {
+    const kb = this.knowledge;
+    const settings = this.store.getSettings();
+    if (!kb || !settings.knowledgeCapture) return;
+    if (c.via === 'tab' && this.browser.mode === 'everyday') return;
+    kb.pipeline
+      .ingest(LOCAL_WORKSPACE_ID, { url: c.url, html: c.html, text: c.html ? undefined : c.text, title: c.title, method: c.via === 'tab' ? 'spidyy_tab' : 'spidyy_fetch', idempotencyKey: `${taskId}:${c.nodeId}:${c.via}` })
+      .catch((e) => logger.warn('knowledge capture failed', { url: c.url, error: String(e) }));
   }
 
   runner(taskId: string): TaskRunner | undefined {
@@ -266,6 +289,7 @@ export class TaskManager {
         };
         if (next.browserMode !== cur.browserMode && this.active) throw new Error('Stop the running task before switching browsers.');
         this.store.saveSettings(next);
+        this.knowledge?.setProvider(this.makeProvider(next));
         if (next.browserMode !== cur.browserMode) await this.browser.reset();
         this.store.audit(null, 'user', 'settings.update', { ...s });
         this.bus.publish({ type: 'settings', settings: next, providers: this.providerStatus() });
@@ -297,6 +321,9 @@ export class TaskManager {
         const p = await this.desktop.requestPermissions();
         return { platform: process.platform, ...p };
       }
+      case 'knowledge':
+        if (!this.knowledge) throw new Error('The market knowledge engine is not running.');
+        return handleKnowledgeCommand(this.knowledge, cmd.action, cmd.args, { apiPort: this.knowledgeApi?.port ?? null });
       case 'capabilities.get':
         return CAPABILITIES;
       case 'hello':

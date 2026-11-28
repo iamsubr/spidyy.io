@@ -5,3 +5,14 @@ dist/
 # local app data, keys and browser profiles never belong in the repo
 secrets.json
 browser-profile/
+# environment & secrets
+.env
+.env.*
+!.env.example
+# local databases, captured evidence and dataset exports never belong in Git
+*.db
+*.db-wal
+*.db-shm
+/data/
+/knowledge/
+/objects/

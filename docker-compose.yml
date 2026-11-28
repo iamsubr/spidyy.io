@@ -1,0 +1,28 @@
+# Local development stack. `docker compose up` → API on http://localhost:8787/v1 with local
+# filesystem storage. `docker compose --profile s3 up` adds MinIO (S3-compatible) — then set
+# SPIDYY_ARTIFACT_STORE=s3 and the SPIDYY_S3_* variables in .env.
+services:
+  spidyy-api:
+    build: .
+    env_file: [.env]
+    environment:
+      SPIDYY_DATA_DIR: /data
+      SPIDYY_API_HOST: 0.0.0.0
+      SPIDYY_API_PORT: "8787"
+    ports: ["127.0.0.1:8787:8787"]
+    volumes: [spidyy-data:/data]
+    restart: unless-stopped
+
+  minio:
+    profiles: [s3]
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: ${SPIDYY_S3_ACCESS_KEY_ID:-spidyy}
+      MINIO_ROOT_PASSWORD: ${SPIDYY_S3_SECRET_ACCESS_KEY:-change-me-minio-secret}
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
+    volumes: [minio-data:/data]
+
+volumes:
+  spidyy-data:
+  minio-data:

@@ -78,7 +78,7 @@ export class TabCrawler {
       const html = await this.browser.html();
       const parsed = parseHtml(html, url);
       this.engine.addBytes(html.length);
-      const { passages, created } = this.engine.ingest({ ...node, status: 'exploring' }, { ...parsed, finalUrl: url, bytes: html.length, rendered: true, format: 'html' }, 'tab');
+      const { passages, created } = this.engine.ingest({ ...node, status: 'exploring' }, { ...parsed, html, finalUrl: url, bytes: html.length, rendered: true, format: 'html' }, 'tab');
       this.pagesCrawled++;
       const host = domainOf(url);
       this.hooks.activity('discovery', `Crawling in tab: ${parsed.title || url}`, `${parsed.links.length} links on page · ${created} new · ${passages.length} relevant passages`, { nodeId: node.id, url });

@@ -2,7 +2,7 @@
   "name": "spidyy",
   "version": "0.1.0",
   "private": true,
-  "description": "Spidyy — universal AI computer operator and active digital crawler",
+  "description": "Spidyy \u2014 universal AI computer operator and active digital crawler",
   "main": "dist/main/main.js",
   "scripts": {
     "build:native": "bash native/macos/build.sh",
@@ -15,7 +15,10 @@
     "cli": "node dist/runtime/cli.js",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
     "test": "vitest run",
-    "test:e2e": "vitest run --config vitest.e2e.config.mts"
+    "test:e2e": "vitest run --config vitest.e2e.config.mts",
+    "kb:migrate": "node dist/runtime/knowledge/migrateCli.js",
+    "api": "node dist/runtime/server.js",
+    "test:knowledge": "vitest run tests/knowledge"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

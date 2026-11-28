@@ -12,7 +12,18 @@ import type { BrowserOperator } from '../computer/browser/browserOperator';
 import { sleep } from '../util/async';
 import { logger } from '../util/log';
 
+/** A page the crawler explored, handed to the market knowledge engine (if enabled). */
+export interface CrawlCapture {
+  url: string;
+  html?: string;
+  text: string;
+  title?: string;
+  via: 'web' | 'tab';
+  nodeId: string;
+}
+
 export interface CrawlEngineDeps {
+  onCapture?: (c: CrawlCapture) => void;
   graph: TaskGraph;
   limits: CrawlLimits;
   allowedDomains: string[];
@@ -158,11 +169,16 @@ export class CrawlEngine {
    *  Shared by background fetchers and the visible in-tab crawler. */
   ingest(
     node: GraphNode,
-    res: { title?: string; description?: string; text: string; headings: string[]; links: { href: string; text: string }[]; finalUrl: string; bytes: number; rendered: boolean; format: string },
+    res: { title?: string; description?: string; text: string; headings: string[]; links: { href: string; text: string }[]; finalUrl: string; bytes: number; rendered: boolean; format: string; html?: string },
     via: 'web' | 'tab',
   ): { passages: { text: string; score: number }[]; created: number; relevance: number } {
     const g = this.deps.graph;
     const url = node.location!;
+    try {
+      this.deps.onCapture?.({ url: res.finalUrl || url, html: res.html, text: res.text, title: res.title, via, nodeId: node.id });
+    } catch {
+      /* capture is best-effort and must never break crawling */
+    }
     const injection = looksLikeInjection(res.text);
     fs.writeFileSync(this.cachePath(node.id), `${res.title || ''}\n${res.description || ''}\n\n${res.text}`);
     const passages = rankPassages(res.text, this.frontier.getKeywords(), 4);

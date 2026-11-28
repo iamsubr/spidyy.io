@@ -41,4 +41,13 @@ export const CAPABILITIES: Capability[] = [
   { area: 'Security', name: 'Path guard (symlink-safe scope checks)', state: 'implemented_tested' },
   { area: 'Security', name: 'API keys encrypted with OS keychain (Electron safeStorage)', state: 'implemented' },
   { area: 'Security', name: 'Audit log of user and agent actions', state: 'implemented_tested' },
+  { area: 'Knowledge', name: 'Raw evidence store (local / S3-compatible, content-addressed, checksum-verified)', state: 'implemented_tested', note: 'S3 signing verified against AWS test vector; not run against a live bucket' },
+  { area: 'Knowledge', name: 'Append-only market history (observations, previous values, events, supersession)', state: 'implemented_tested' },
+  { area: 'Knowledge', name: 'Entity resolution (normalisation, aliases, fuzzy match, merges)', state: 'implemented_tested' },
+  { area: 'Knowledge', name: 'Crawler → knowledge ingestion (idempotent, retryable, reprocessable)', state: 'implemented_tested' },
+  { area: 'Knowledge', name: 'Evidence-backed insights, contradictions, weekly report, alerts, opportunity heatmap', state: 'implemented_tested' },
+  { area: 'Knowledge', name: 'Feedback → validated learning examples → versioned JSONL datasets → evaluations', state: 'implemented_tested' },
+  { area: 'Knowledge', name: 'REST API with workspace API keys, roles, rate limiting, audit log', state: 'implemented_tested' },
+  { area: 'Knowledge', name: 'PostgreSQL + pgvector semantic search', state: 'planned', note: 'SQLite + FTS5 today' },
+  { area: 'Knowledge', name: 'Docker / docker-compose deployment', state: 'implemented', note: 'files provided; not built here (no Docker available)' },
 ];

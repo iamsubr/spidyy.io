@@ -26,7 +26,7 @@ export interface State {
   providers: { anthropic: boolean; openai: boolean; gemini: boolean };
   permissions: SystemPermissions | null;
   capabilities: Capability[];
-  page: 'home' | 'task' | 'settings';
+  page: 'home' | 'task' | 'settings' | 'knowledge';
   toast: string | null;
 }
 
@@ -200,6 +200,9 @@ export function goHome() {
 }
 export function goSettings() {
   set({ page: 'settings' });
+}
+export function goKnowledge() {
+  set({ page: 'knowledge', selectedId: null, view: null, frame: null });
 }
 export function setPermissions(p: SystemPermissions) {
   set({ permissions: p });

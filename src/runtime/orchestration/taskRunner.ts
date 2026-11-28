@@ -36,6 +36,8 @@ export class CancelledError extends Error {
 }
 
 export interface RunnerDeps {
+  /** Market knowledge capture for explored pages (optional). */
+  onCapture?: (taskId: string, c: import('../crawler/engine').CrawlCapture) => void;
   store: Store;
   bus: EventBus;
   browser: BrowserOperator;
@@ -113,7 +115,7 @@ export class TaskRunner implements RunnerContext {
     return new PathGuard(this.task.scope.readDirs, this.task.scope.writeDirs);
   }
   private makeCrawler() {
-    const engine = new CrawlEngine({ graph: this.graph, limits: this.task.scope.limits, allowedDomains: this.task.scope.allowedDomains, browser: this.deps.browser, cacheDir: path.join(this.taskDir, 'cache') });
+    const engine = new CrawlEngine({ graph: this.graph, limits: this.task.scope.limits, allowedDomains: this.task.scope.allowedDomains, browser: this.deps.browser, cacheDir: path.join(this.taskDir, 'cache'), onCapture: this.deps.onCapture ? (c) => this.deps.onCapture!(this.task.id, c) : undefined });
     if (this.crawl) engine.frontier.setKeywords(this.crawl.frontier.getKeywords());
     return engine;
   }

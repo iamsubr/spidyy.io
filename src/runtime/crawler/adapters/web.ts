@@ -5,6 +5,8 @@ import { parseHtml, parsePdfBuffer, type ParsedDocument } from './document';
 export const USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 Spidyy/0.1';
 
 export interface FetchedResource extends ParsedDocument {
+  /** Raw HTML as fetched/rendered (kept so the knowledge engine can preserve original evidence). */
+  html?: string;
   finalUrl: string;
   status: number;
   contentType: string;
@@ -110,7 +112,7 @@ export async function fetchResource(url: string, opts: { maxBytes: number; rende
       /* keep static parse */
     }
   }
-  return { ...parsed, finalUrl, status: res.status, contentType, bytes: buf.byteLength, rendered };
+  return { ...parsed, html, finalUrl, status: res.status, contentType, bytes: buf.byteLength, rendered };
 }
 
 async function readCapped(res: Response, maxBytes: number): Promise<Uint8Array> {

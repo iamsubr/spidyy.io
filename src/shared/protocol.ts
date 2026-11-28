@@ -81,12 +81,19 @@ export const commandSchema = z.discriminatedUnion('type', [
         authorizedDirs: z.array(z.string()),
         requireConfirmation: z.boolean(),
         browserMode: z.enum(['spidyy', 'everyday']),
+        knowledgeCapture: z.boolean(),
       })
       .partial(),
   }),
   z.object({ type: z.literal('provider.test') }),
   z.object({ type: z.literal('provider.models') }),
   z.object({ type: z.literal('browser.connect') }),
+  // Market Knowledge Base access for the desktop app's local workspace (args validated per action).
+  z.object({
+    type: z.literal('knowledge'),
+    action: z.enum(['overview', 'search', 'entities', 'history', 'observations', 'evidence', 'insights', 'insight', 'generateInsight', 'feedback', 'weekly', 'painPoints', 'apiInfo']),
+    args: z.record(z.string(), z.unknown()).default({}),
+  }),
   z.object({ type: z.literal('system.permissions') }),
   z.object({ type: z.literal('system.requestPermissions') }),
   z.object({ type: z.literal('capabilities.get') }),

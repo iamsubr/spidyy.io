@@ -9,6 +9,9 @@ import { Store } from './storage/db';
 import { EventBus } from './events/bus';
 import { TaskManager } from './orchestration/taskManager';
 import { logger } from './util/log';
+import { KnowledgeService, LOCAL_WORKSPACE_ID } from './knowledge/service';
+import { loadKnowledgeConfig } from './knowledge/config';
+import { startKnowledgeApi } from './knowledge/api/http';
 
 const VERSION = '0.1.0';
 
@@ -24,6 +27,22 @@ export async function startRuntime(opts: RuntimeOptions) {
   const store = new Store(opts.dataDir);
   const bus = new EventBus();
   const manager = new TaskManager(store, bus, opts.dataDir, opts.secrets, opts.helperPath);
+  // Market Knowledge & Learning Engine (local-first). Failure to start never blocks the operator.
+  let knowledgeApi: { port: number; close: () => Promise<void> } | null = null;
+  try {
+    const kcfg = loadKnowledgeConfig(process.env, opts.dataDir);
+    const kb = new KnowledgeService(kcfg, manager.makeProvider(store.getSettings()));
+    kb.workspaces.ensure(LOCAL_WORKSPACE_ID, 'This computer');
+    kb.start();
+    manager.knowledge = kb;
+    if (process.env.SPIDYY_API_DISABLED !== '1') {
+      knowledgeApi = await startKnowledgeApi(kb, { host: kcfg.apiHost, port: kcfg.apiPort, adminToken: kcfg.adminToken, rateLimitPerMinute: kcfg.rateLimitPerMinute });
+      manager.knowledgeApi = knowledgeApi;
+      logger.info('knowledge api listening', { host: kcfg.apiHost, port: knowledgeApi.port, adminTokenConfigured: !!kcfg.adminToken });
+    }
+  } catch (e) {
+    logger.error('knowledge engine failed to start', { error: String(e) });
+  }
   const wss = new WebSocketServer({ host: '127.0.0.1', port: opts.port, maxPayload: 2 * 1024 * 1024 });
   const clients = new Set<WebSocket>();
   const expected = Buffer.from(opts.token);
@@ -82,6 +101,8 @@ export async function startRuntime(opts: RuntimeOptions) {
   });
 
   const shutdown = async () => {
+    await knowledgeApi?.close().catch(() => undefined);
+    manager.knowledge?.close();
     wss.close();
     await manager.shutdown();
     store.close();
