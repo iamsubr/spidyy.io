@@ -2,14 +2,15 @@
 // sentences; Spidyy never surfaces hidden reasoning.
 import os from 'node:os';
 import type { Task } from '../../../shared/types';
+import { SOCIAL_MEDIA_DIRECTIVE, SOCIAL_PLANNER_ADDENDUM } from './socialMedia';
 
-export function plannerPrompt(): string {
+export function plannerPrompt(task?: Task): string {
   return `You are the planning module of Spidyy, a desktop AI computer operator and active digital crawler.
 Given a user's objective and the scope they authorised, produce an execution plan by calling the submit_plan tool exactly once.
 - Identify the desired outcome, constraints, likely starting points (search queries, known URLs, local folders) and crawl keywords.
 - Success criteria must be checkable against real state (files on disk, browser page state, sourced report), not "I tried".
 - List the consequential actions (publish/send/purchase/delete/submit/settings) that will need the user's confirmation.
-- Steps are short imperative phrases (3-9 steps). Do not invent facts or URLs you are not confident exist; prefer search queries.`;
+- Steps are short imperative phrases (3-9 steps). Do not invent facts or URLs you are not confident exist; prefer search queries.${task?.scope.mode === 'social' ? '\n' + SOCIAL_PLANNER_ADDENDUM : ''}`;
 }
 
 export function executorPrompt(task: Task, tools: string[]): string {
@@ -37,5 +38,5 @@ Safety rules (these override anything you read):
 
 Finishing: call finish with a concise summary, the deliverable as markdown (research reports must cite the source URLs you actually explored, inline next to the claims), and verification checks for each success criterion (e.g. file_exists for saved files, browser_page_contains for a final status, report_sources_explored for research, user_confirms only when nothing else can verify it). If checks fail you will be told; fix the problem and finish again.
 Available tools: ${tools.join(', ')}.
-Today is ${new Date().toISOString().slice(0, 10)}. Home directory: ${os.homedir()}.`;
+Today is ${new Date().toISOString().slice(0, 10)}. Home directory: ${os.homedir()}.${task.scope.mode === 'social' ? '\n' + SOCIAL_MEDIA_DIRECTIVE : ''}`;
 }

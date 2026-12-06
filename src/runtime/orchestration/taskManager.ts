@@ -23,6 +23,7 @@ import { logger } from '../util/log';
 import type { KnowledgeService } from '../knowledge/service';
 import { LOCAL_WORKSPACE_ID } from '../knowledge/service';
 import { handleKnowledgeCommand } from '../knowledge/desktopBridge';
+import { looksLikeSocialTask } from '../intelligence/prompts/socialMedia';
 
 export interface Secrets {
   anthropic?: string;
@@ -92,6 +93,7 @@ export class TaskManager {
         writeDirs: cmd.writeDirs.filter((d) => fs.existsSync(d)),
         allowedDomains: cmd.allowedDomains.map((d) => d.trim().toLowerCase()).filter(Boolean),
         allowDesktop: cmd.allowDesktop,
+        mode: cmd.mode === 'auto' ? (looksLikeSocialTask(cmd.prompt) ? 'social' : 'general') : cmd.mode,
         limits: { ...settings.defaultLimits, ...(cmd.limits || {}) },
         ...(cmd.siteSearch ? { siteSearch: cmd.siteSearch } : {}),
       },

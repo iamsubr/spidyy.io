@@ -21,10 +21,11 @@ async function main() {
   const minutes = take('--minutes')[0];
   const depth = take('--depth')[0];
   const desktop = argv.includes('--desktop');
+  const mode = argv.includes('--social') ? 'social' as const : argv.includes('--general') ? 'general' as const : 'auto' as const;
   const rejectAll = argv.includes('--reject-all');
   const approveAll = argv.includes('--approve-all');
   const prompt = argv.filter((a) => !a.startsWith('--')).join(' ');
-  if (!prompt) throw new Error('usage: cli "objective" [--dir PATH] [--write PATH] [--domain d] [--max N] [--minutes M]');
+  if (!prompt) throw new Error('usage: cli "objective" [--dir PATH] [--write PATH] [--domain d] [--max N] [--minutes M] [--social|--general]');
 
   const rt = await startRuntime({
     dataDir: process.env.SPIDYY_DATA_DIR || path.join(os.tmpdir(), 'spidyy-cli'),
@@ -48,7 +49,7 @@ async function main() {
     }
   });
   const task = rt.manager.createTask({
-    type: 'task.create', prompt, readDirs: dirs, writeDirs: writes, allowedDomains: domains, allowDesktop: desktop,
+    type: 'task.create', prompt, readDirs: dirs, writeDirs: writes, allowedDomains: domains, allowDesktop: desktop, mode,
     limits: { ...(max ? { maxResources: Number(max) } : {}), ...(minutes ? { maxMinutes: Number(minutes) } : {}), ...(depth ? { maxDepth: Number(depth) } : {}) },
   });
   taskId = task.id;

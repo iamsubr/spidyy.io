@@ -441,7 +441,7 @@ export class TaskRunner implements RunnerContext {
     };
     try {
       for (let attempt = 0; attempt < 2; attempt++) {
-        const res = await withRetries(() => provider.chat({ system: plannerPrompt(), messages: [msg], tools: [{ name: 'submit_plan', description: 'Submit the execution plan.', inputSchema: schema }], maxTokens: 8000 }));
+        const res = await withRetries(() => provider.chat({ system: plannerPrompt(this.task), messages: [msg], tools: [{ name: 'submit_plan', description: 'Submit the execution plan.', inputSchema: schema }], maxTokens: 8000 }));
         this.addUsage(res.usage);
         const call = res.message.parts.find((p): p is Extract<Part, { type: 'tool_call' }> => p.type === 'tool_call' && p.name === 'submit_plan');
         const parsed = call ? planSchema.safeParse(call.input) : null;

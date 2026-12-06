@@ -9,6 +9,7 @@ const EXAMPLES = [
   { t: 'Crawl while executing', p: 'Find the best resources for learning AI engineering and create a structured learning plan.' },
   { t: 'Organise local files', p: 'Find all my video editing project files in this folder and organise them by project.', folders: true },
   { t: 'Upload to YouTube', p: 'Find my latest video in this folder, analyse its content, research the topic, write an SEO-optimised YouTube title, description and tags, then upload it through YouTube Studio. Ask me before publishing.', folders: true },
+  { t: 'Social media growth', p: 'Audit our YouTube channel: find the topics and videos driving views and subscribers, spot high-impression / low-CTR videos, research what competitors publish, and give me a prioritised growth plan with title and thumbnail experiments.', social: true },
   { t: 'Cross-application', p: 'Find the research document in this folder, extract its key figures, create a presentation in Keynote and save it in my project folder.', folders: true, desktop: true },
 ];
 
@@ -19,6 +20,7 @@ export function Home() {
   const [dirs, setDirs] = useState<{ path: string; write: boolean }[]>([]);
   const [domains, setDomains] = useState('');
   const [desktop, setDesktop] = useState(false);
+  const [mode, setMode] = useState<'auto' | 'general' | 'social'>('auto');
   const [limits, setLimits] = useState({ maxDepth: settings?.defaultLimits.maxDepth ?? 3, maxResources: settings?.defaultLimits.maxResources ?? 60, maxMinutes: settings?.defaultLimits.maxMinutes ?? 15 });
   const [busy, setBusy] = useState(false);
   const active = settings?.provider.active ?? 'none';
@@ -40,6 +42,7 @@ export function Home() {
         writeDirs: dirs.filter((d) => d.write).map((d) => d.path),
         allowedDomains: domains.split(/[\s,]+/).filter(Boolean),
         allowDesktop: desktop,
+        mode,
         limits,
       })) as Task;
       setPrompt('');
@@ -72,6 +75,9 @@ export function Home() {
                 <button title="Remove" onClick={() => setDirs((all) => all.filter((x) => x.path !== d.path))}>✕</button>
               </span>
             ))}
+            <span className={`chip ${mode === 'social' ? 'on' : ''}`} title="Social media mode adds Spidyy's social media intelligence & execution directive (YouTube, Instagram, LinkedIn, X). Auto picks it when your task mentions those platforms.">
+              📣 Mode <button onClick={() => setMode(mode === 'auto' ? 'social' : mode === 'social' ? 'general' : 'auto')}>{mode === 'auto' ? 'auto' : mode === 'social' ? 'social media' : 'general'}</button>
+            </span>
             <span className={`chip ${desktop ? 'on' : ''}`}>
               🖥 Desktop control <button onClick={() => setDesktop(!desktop)}>{desktop ? 'allowed' : 'off'}</button>
             </span>
@@ -93,7 +99,7 @@ export function Home() {
         )}
         <div className="examples">
           {EXAMPLES.map((ex) => (
-            <button key={ex.t} className="example" onClick={() => { setPrompt(ex.p); if (ex.desktop) setDesktop(true); if (ex.folders && !dirs.length) addFolders(); }}>
+            <button key={ex.t} className="example" onClick={() => { setPrompt(ex.p); if (ex.desktop) setDesktop(true); if (ex.social) setMode('social'); if (ex.folders && !dirs.length) addFolders(); }}>
               <b>{ex.t}</b>
               {ex.p}
             </button>

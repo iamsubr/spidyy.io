@@ -66,6 +66,8 @@ export const DEFAULT_LIMITS: CrawlLimits = {
   perDomainLimit: 15,
 };
 
+export type TaskMode = 'general' | 'social';
+
 export interface TaskScope {
   /** Local directories the user authorised for this task. */
   readDirs: string[];
@@ -76,6 +78,8 @@ export interface TaskScope {
   /** Whether desktop (non-browser) control is allowed for this task. */
   allowDesktop: boolean;
   limits: CrawlLimits;
+  /** Operating mode: 'social' adds the Spidyy social media intelligence directive (v2.0). */
+  mode?: TaskMode;
   /** Optional: type a query into a site's own search box in the tab before crawling. */
   siteSearch?: { url: string; query: string };
 }

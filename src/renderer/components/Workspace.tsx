@@ -32,6 +32,7 @@ function TopBar({ view }: { view: TaskView }) {
       <span className={`dot ${t.status}`} />
       <div className="title" title={t.prompt}>{t.prompt}</div>
       <span className="status-pill">{statusText[t.status]}{t.model ? ` · ${t.model}` : ' · crawl mode'}</span>
+      {t.scope.mode === 'social' && <span className="status-pill" title="Social media intelligence & execution mode (directive v2.0)">📣 social media</span>}
       {t.usage.inputTokens > 0 && <span className="status-pill mono" title="Model tokens (input / output)">{Math.round(t.usage.inputTokens / 1000)}k / {Math.round(t.usage.outputTokens / 1000)}k tok</span>}
       <div className="btn-row nodrag">
         {isActive(t.status) && !paused && <button className="btn" onClick={() => act({ type: 'task.pause', taskId: id })}>❚❚ Pause</button>}

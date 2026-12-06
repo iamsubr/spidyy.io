@@ -31,6 +31,7 @@ export const commandSchema = z.discriminatedUnion('type', [
     writeDirs: z.array(z.string()).default([]),
     allowedDomains: z.array(z.string()).default([]),
     allowDesktop: z.boolean().default(false),
+    mode: z.enum(['auto', 'general', 'social']).default('auto'),
     limits: limitsSchema.partial().optional(),
     siteSearch: z.object({ url: z.string().url(), query: z.string().min(1).max(300) }).optional(),
   }),
