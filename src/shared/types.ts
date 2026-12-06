@@ -194,11 +194,22 @@ export interface ConfirmationRequest {
 }
 
 export interface ProviderSettings {
-  active: 'anthropic' | 'openai' | 'gemini' | 'none';
+  /** 'claude-code' = Claude via the user's own Claude Code login (no API key). */
+  active: 'anthropic' | 'openai' | 'gemini' | 'claude-code' | 'none';
   anthropicModel: string;
+  /** Model alias for the Claude Code brain (e.g. opus, sonnet); empty = the CLI's default. */
+  claudeCodeModel?: string;
   openaiModel: string;
   geminiModel: string;
   effort: 'low' | 'medium' | 'high';
+}
+
+export interface ProviderStatus {
+  anthropic: boolean;
+  openai: boolean;
+  gemini: boolean;
+  /** Claude Code CLI installed and signed in. */
+  claudeCode?: boolean;
 }
 
 export interface AppSettings {

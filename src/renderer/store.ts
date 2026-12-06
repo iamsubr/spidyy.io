@@ -1,7 +1,7 @@
 // Client state store fed exclusively by runtime events over the WebSocket.
 import { useSyncExternalStore } from 'react';
 import type { Command, ServerEvent, SystemPermissions, TaskSnapshot } from '../shared/protocol';
-import type { Activity, AppSettings, Capability, ConfirmationRequest, Evidence, GraphEdge, GraphNode, LiveFrame, Task } from '../shared/types';
+import type { Activity, AppSettings, Capability, ConfirmationRequest, Evidence, GraphEdge, GraphNode, LiveFrame, ProviderStatus, Task } from '../shared/types';
 import { bridge } from './bridge';
 
 export interface TaskView {
@@ -23,7 +23,7 @@ export interface State {
   view: TaskView | null;
   frame: LiveFrame | null;
   settings: AppSettings | null;
-  providers: { anthropic: boolean; openai: boolean; gemini: boolean };
+  providers: ProviderStatus;
   permissions: SystemPermissions | null;
   capabilities: Capability[];
   page: 'home' | 'task' | 'settings' | 'knowledge';
@@ -207,6 +207,6 @@ export function goKnowledge() {
 export function setPermissions(p: SystemPermissions) {
   set({ permissions: p });
 }
-export function setProviders(p: { anthropic: boolean; openai: boolean; gemini: boolean }) {
-  set({ providers: p });
+export function setProviders(p: ProviderStatus) {
+  set({ providers: { ...getState().providers, ...p } });
 }

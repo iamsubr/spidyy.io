@@ -77,11 +77,29 @@ export function Settings() {
           <div className="field">
             <label>Active provider</label>
             <div className="seg">
-              {(['anthropic', 'openai', 'gemini', 'none'] as const).map((k) => (
-                <button key={k} className={p.active === k ? 'on' : ''} onClick={() => update({ provider: { active: k } })}>{k === 'anthropic' ? 'Anthropic Claude' : k === 'openai' ? 'OpenAI GPT' : k === 'gemini' ? 'Google Gemini' : 'None (crawl mode)'}</button>
+              {(['claude-code', 'anthropic', 'openai', 'gemini', 'none'] as const).map((k) => (
+                <button key={k} className={p.active === k ? 'on' : ''} onClick={() => update({ provider: { active: k } })}>{k === 'claude-code' ? 'Claude (your login)' : k === 'anthropic' ? 'Anthropic Claude' : k === 'openai' ? 'OpenAI GPT' : k === 'gemini' ? 'Google Gemini' : 'None (crawl mode)'}</button>
               ))}
             </div>
           </div>
+          {p.active === 'claude-code' && (
+            <div className="field">
+              <label>Claude (your login) {providers.claudeCode ? '✓' : ''}</label>
+              <div style={{ fontSize: 12.5, lineHeight: 1.5 }}>
+                {providers.claudeCode ? (
+                  <span style={{ color: 'var(--ok)' }}>Signed in. Tasks are reasoned by Claude through your Claude Code login — no API key. Claude only gets Spidyy's tools (no shell), and approvals still happen here.</span>
+                ) : (
+                  <span style={{ color: 'var(--warn)' }}>Not signed in yet. Open Terminal and run <code>claude</code>, type <code>/login</code> and sign in with your Claude account, then press <b>Test connection</b>.</span>
+                )}
+              </div>
+            </div>
+          )}
+          {p.active === 'claude-code' && (
+            <div className="field">
+              <label>Claude model (optional)</label>
+              <input type="text" placeholder="default — or opus, sonnet, haiku" defaultValue={p.claudeCodeModel || ''} onBlur={(e) => e.target.value !== (p.claudeCodeModel || '') && update({ provider: { claudeCodeModel: e.target.value.trim() } })} />
+            </div>
+          )}
           <div className="field">
             <label>Anthropic API key {providers.anthropic ? '✓' : ''}</label>
             <div className="btn-row" style={{ flexWrap: 'nowrap' }}>

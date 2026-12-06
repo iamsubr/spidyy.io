@@ -24,7 +24,7 @@ export function Home() {
   const [limits, setLimits] = useState({ maxDepth: settings?.defaultLimits.maxDepth ?? 3, maxResources: settings?.defaultLimits.maxResources ?? 60, maxMinutes: settings?.defaultLimits.maxMinutes ?? 15 });
   const [busy, setBusy] = useState(false);
   const active = settings?.provider.active ?? 'none';
-  const modelReady = active !== 'none' && providers[active as 'anthropic' | 'openai' | 'gemini'];
+  const modelReady = active === 'claude-code' ? !!providers.claudeCode : active !== 'none' && providers[active as 'anthropic' | 'openai' | 'gemini'];
 
   const addFolders = async () => {
     const picked = await bridge.pickFolders('Choose folders Spidyy may explore for this task');
@@ -94,7 +94,7 @@ export function Home() {
         </div>
         {!modelReady && (
           <div className="notice">
-            No AI model is configured, so <Wordmark /> will run in <b>deterministic crawl mode</b>: real search, crawling and ranked extraction, but no reasoning, planning or app operation. <a href="#" onClick={(e) => (e.preventDefault(), goSettings())}>Add a Claude, OpenAI or Gemini API key</a> for full autonomy.
+            {active === 'claude-code' ? <>Claude (your login) is selected but not signed in yet — open Terminal, run <code>claude</code>, type <code>/login</code>, then test it in Settings. Until then tasks stop with a sign-in message. </> : <>No AI model is configured, so <Wordmark /> will run in <b>deterministic crawl mode</b>: real search, crawling and ranked extraction, but no reasoning, planning or app operation. <a href="#" onClick={(e) => (e.preventDefault(), goSettings())}>Add a Claude, OpenAI or Gemini API key</a> for full autonomy.</>}
           </div>
         )}
         <div className="examples">

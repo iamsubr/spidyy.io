@@ -24,6 +24,8 @@ import type { KnowledgeService } from '../knowledge/service';
 import { LOCAL_WORKSPACE_ID } from '../knowledge/service';
 import { handleKnowledgeCommand } from '../knowledge/desktopBridge';
 import { looksLikeSocialTask } from '../intelligence/prompts/socialMedia';
+import { claudeStatus, pingClaude, type ClaudeStatus } from './claudeBrain';
+import type { McpToolset } from '../mcp/httpServer';
 
 export interface Secrets {
   anthropic?: string;
@@ -67,8 +69,24 @@ export class TaskManager {
     this.knowledge?.setProvider(this.makeProvider(this.store.getSettings()));
   }
 
+  /** Base URL of the runtime's MCP host (set by server.ts once it is listening). */
+  mcpBase: string | null = null;
+  claude: ClaudeStatus | null = null;
+
   providerStatus() {
-    return { anthropic: !!this.secrets.anthropic, openai: !!this.secrets.openai, gemini: !!this.secrets.gemini };
+    return { anthropic: !!this.secrets.anthropic, openai: !!this.secrets.openai, gemini: !!this.secrets.gemini, claudeCode: !!this.claude?.loggedIn };
+  }
+
+  /** Re-checks the Claude Code CLI (installed / signed in) and tells the UI. */
+  async refreshClaude(): Promise<ClaudeStatus> {
+    this.claude = await claudeStatus(true);
+    this.bus.publish({ type: 'settings', settings: this.store.getSettings(), providers: this.providerStatus() });
+    return this.claude;
+  }
+
+  /** The running task's tools, for the Claude brain session holding that task's token. */
+  taskToolset(taskId: string, token: string): McpToolset | null {
+    return this.runners.get(taskId)?.brainToolset(token) ?? null;
   }
 
   makeProvider(settings: AppSettings): ModelProvider | null {
@@ -130,6 +148,7 @@ export class TaskManager {
       desktop: this.desktop,
       desktopLock: this.desktopLock,
       provider: this.makeProvider(this.store.getSettings()),
+      brain: this.store.getSettings().provider.active === 'claude-code' ? { cli: this.claude?.path || '', model: this.store.getSettings().provider.claudeCodeModel || undefined, mcpBase: this.mcpBase || '' } : null,
       settings: this.store.getSettings(),
       dataDir: this.dataDir,
       onCapture: (taskId, c) => this.captureToKnowledge(taskId, c),
@@ -298,6 +317,13 @@ export class TaskManager {
         return next;
       }
       case 'provider.test': {
+        if (this.store.getSettings().provider.active === 'claude-code') {
+          const st = await this.refreshClaude();
+          if (!st.installed) throw new Error('Claude Code is not installed. Install it from https://claude.com/claude-code, then try again.');
+          if (!st.loggedIn) throw new Error('Claude Code is installed but not signed in. Open Terminal, run "claude", type /login and sign in, then test again.');
+          const reply = await pingClaude(st.path!, this.store.getSettings().provider.claudeCodeModel || undefined);
+          return { ok: true, model: `Claude (your login${st.account ? `: ${st.account}` : ''})`, reply: reply.slice(0, 100) };
+        }
         const provider = this.makeProvider(this.store.getSettings());
         if (!provider) throw new Error('No provider configured: add an API key for the active provider.');
         const res = await provider.chat({ system: 'Reply with the single word: ready', messages: [{ role: 'user', parts: [{ type: 'text', text: 'ping' }] }], tools: [], maxTokens: 2000 });

@@ -21,7 +21,7 @@ npm start          # builds runtime + UI + native helper, launches the Electron 
 
 Then in the app:
 
-1. **Settings → AI model**: paste an Anthropic (default model `claude-opus-5-5`), OpenAI or Google Gemini (default `gemini-3.5-flash`) API key and pick it as the active provider. Keys are encrypted with the macOS Keychain via Electron `safeStorage`. Without a key Spidyy runs in *deterministic crawl mode* (real search, crawling and ranked extraction, no reasoning or app operation).
+1. **Settings → AI model**: pick **Claude (your login)** (no key: uses your signed-in Claude Code CLI), or paste an Anthropic (default model `claude-opus-5-5`), OpenAI or Google Gemini (default `gemini-3.5-flash`) API key and pick it as the active provider. Keys are encrypted with the macOS Keychain via Electron `safeStorage`. Without a key Spidyy runs in *deterministic crawl mode* (real search, crawling and ranked extraction, no reasoning or app operation).
 2. **New task**: describe the outcome, optionally grant folders (read-only or read + write), allowed domains, desktop control and crawl limits.
 3. Watch the **Live computer**, **Crawl map** and **Activity** panels; approve consequential actions when asked.
 
@@ -40,7 +40,7 @@ node dist/runtime/cli.js "Organise the video project files in this folder by pro
 ### Tests
 
 ```bash
-npm test           # unit + integration + knowledge engine (65 tests)
+npm test           # unit + integration + knowledge engine (70 tests)
 npm run test:e2e   # real headless Chrome + WebSocket runtime end-to-end (6 tests)
 ```
 
@@ -66,6 +66,19 @@ Electron main ── spawns runtime, delivers keys over IPC                 ├�
 * **Safety** — consequential actions (publish/send/submit/purchase/delete/settings) need approval (also auto-detected from button labels); crawled content is wrapped as untrusted data with injection detection; filesystem access is symlink-safe and scoped per task; moves never overwrite and nothing is deleted; everything is audit-logged.
 
 See [docs/architecture/overview.md](docs/architecture/overview.md), [docs/product/capabilities.md](docs/product/capabilities.md) and [docs/development/guide.md](docs/development/guide.md).
+
+## Claude as Spidyy's brain, and Spidyy inside Claude
+
+**Use your Claude login instead of an API key.** Settings → AI model → **Claude (your login)**. Spidyy hands each task to your own [Claude Code](https://claude.com/claude-code) CLI (sign in once: run `claude`, type `/login`). Claude does the reasoning; every action goes through Spidyy's own tools, served to Claude over a per-task MCP endpoint on `127.0.0.1` with a one-time token. Claude gets **no** built-in tools (no shell, no file edits) and no other MCP servers, and Spidyy's approvals, scope checks and audit log still apply.
+
+**Give Claude Spidyy as a tool.** Register the bridge once (Spidyy must be running when Claude uses it):
+
+```bash
+npm run build:ts
+claude mcp add --scope user spidyy -- node "$PWD/dist/runtime/mcp/stdio.js"
+```
+
+Claude Code then has `spidyy_run_task`, `spidyy_task_status`, `spidyy_get_report`, `spidyy_send_message`, `spidyy_stop_task` and `spidyy_list_tasks`. The bridge finds the running app through an owner-only `mcp-endpoint.json` in Spidyy's data folder (new address and token on every start, removed on exit). Claude cannot approve Spidyy's confirmations — you do that in the app.
 
 ## Market Knowledge & Learning Engine
 

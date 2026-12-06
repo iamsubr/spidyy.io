@@ -12,6 +12,11 @@ import { logger } from './util/log';
 import { KnowledgeService, LOCAL_WORKSPACE_ID } from './knowledge/service';
 import { loadKnowledgeConfig } from './knowledge/config';
 import { startKnowledgeApi } from './knowledge/api/http';
+import fs from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { startMcpHost } from './mcp/httpServer';
+import { controlToolset } from './mcp/controlTools';
+import { ENDPOINT_FILE } from './mcp/stdio';
 
 const VERSION = '0.1.0';
 
@@ -43,6 +48,22 @@ export async function startRuntime(opts: RuntimeOptions) {
   } catch (e) {
     logger.error('knowledge engine failed to start', { error: String(e) });
   }
+  // MCP: per-task tools for the "Claude (your login)" brain, and control tools for Claude itself.
+  let mcpHost: { port: number; url: string; close: () => Promise<void> } | null = null;
+  const endpointFile = path.join(opts.dataDir, ENDPOINT_FILE);
+  try {
+    const controlToken = randomBytes(24).toString('hex');
+    mcpHost = await startMcpHost({ taskToolset: (id, tok) => manager.taskToolset(id, tok), controlToolset: controlToolset(manager, store), controlToken }, Number(process.env.SPIDYY_MCP_PORT || 0));
+    manager.mcpBase = mcpHost.url;
+    if (process.env.SPIDYY_MCP_ENDPOINT_FILE !== '0') {
+      fs.writeFileSync(endpointFile, JSON.stringify({ url: mcpHost.url, token: controlToken, pid: process.pid }), { mode: 0o600 });
+      fs.chmodSync(endpointFile, 0o600);
+    }
+    logger.info('mcp host listening', { port: mcpHost.port });
+  } catch (e) {
+    logger.error('mcp host failed to start', { error: String(e) });
+  }
+  manager.refreshClaude().catch(() => undefined);
   const wss = new WebSocketServer({ host: '127.0.0.1', port: opts.port, maxPayload: 2 * 1024 * 1024 });
   const clients = new Set<WebSocket>();
   const expected = Buffer.from(opts.token);
@@ -102,12 +123,19 @@ export async function startRuntime(opts: RuntimeOptions) {
 
   const shutdown = async () => {
     await knowledgeApi?.close().catch(() => undefined);
+    await mcpHost?.close().catch(() => undefined);
+    try {
+      const cur = JSON.parse(fs.readFileSync(endpointFile, 'utf8')) as { pid?: number };
+      if (cur.pid === process.pid) fs.unlinkSync(endpointFile);
+    } catch {
+      /* already gone */
+    }
     manager.knowledge?.close();
     wss.close();
     await manager.shutdown();
     store.close();
   };
-  return { port, manager, store, bus, shutdown };
+  return { port, manager, store, bus, shutdown, mcpUrl: mcpHost?.url ?? null };
 }
 
 if (require.main === module) {

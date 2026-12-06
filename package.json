@@ -2,7 +2,7 @@
   "name": "spidyy",
   "version": "0.1.0",
   "private": true,
-  "description": "Spidyy \u2014 universal AI computer operator and active digital crawler",
+  "description": "Spidyy — universal AI computer operator and active digital crawler",
   "main": "dist/main/main.js",
   "scripts": {
     "build:native": "bash native/macos/build.sh",
@@ -23,6 +23,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
     "@google/genai": "^3.6.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "cheerio": "^1.2.0",
     "openai": "^7.65.0",
     "playwright": "^1.65.1",

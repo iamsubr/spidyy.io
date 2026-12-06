@@ -28,6 +28,18 @@ import { keywordsFrom } from '../crawler/relevance';
 import { browserSearch, SearchBlockedError } from '../crawler/adapters/search';
 import { crawlLocal } from '../crawler/adapters/localFiles';
 import { TabCrawler } from '../crawler/adapters/tabCrawler';
+import { randomBytes } from 'node:crypto';
+import { ClaudeBrainSession, CLAUDE_BRAIN_ID } from './claudeBrain';
+import type { McpToolResult, McpToolset } from '../mcp/httpServer';
+import type { ToolRegistry } from '../tools/registry';
+
+/** "Claude (your login)": the task is reasoned by the user's Claude Code CLI over Spidyy's MCP tools. */
+export interface BrainConfig {
+  cli: string;
+  model?: string;
+  /** Base URL of the runtime's MCP host, e.g. http://127.0.0.1:51234 */
+  mcpBase: string;
+}
 
 export class CancelledError extends Error {
   constructor() {
@@ -44,6 +56,7 @@ export interface RunnerDeps {
   desktop: ComputerAdapter;
   desktopLock: Mutex;
   provider: ModelProvider | null;
+  brain?: BrainConfig | null;
   settings: AppSettings;
   dataDir: string;
 }
@@ -84,6 +97,9 @@ export class TaskRunner implements RunnerContext {
   private finished = false;
   private report: string | null = null;
   private statusBeforePause: TaskStatus = 'running';
+  private brainTools: ToolRegistry | null = null;
+  private brainToken: string | null = null;
+  private brainSession: ClaudeBrainSession | null = null;
   /** Set when the user continues a finished task from the chat. */
   followUp: string | null = null;
 
@@ -179,6 +195,7 @@ export class TaskRunner implements RunnerContext {
     this.messageWaiter?.('(task stopped)');
     this.takeoverWaiter?.();
     this.resumeWaiters.splice(0).forEach((r) => r());
+    this.brainSession?.kill();
     await this.crawl.stop('cancelled');
   }
 
@@ -357,21 +374,22 @@ export class TaskRunner implements RunnerContext {
 
   // ------------------------------------------------------------------ lifecycle
   async run(): Promise<void> {
-    const provider = this.deps.provider;
-    this.task.provider = provider?.id ?? null;
-    this.task.model = provider?.model ?? null;
+    const brain = this.deps.brain ?? null;
+    const provider = brain ? null : this.deps.provider;
+    this.task.provider = brain ? CLAUDE_BRAIN_ID : provider?.id ?? null;
+    this.task.model = brain ? brain.model || 'Claude (your login)' : provider?.model ?? null;
     this.task.error = null;
     this.finished = false;
     this.verifyAttempts = 0;
     this.save();
     this.graph.ensure({ id: this.taskNodeId(), kind: 'task', label: truncate(this.task.prompt, 80), location: null, status: 'explored', depth: 0, score: 1, parentId: null, discoverySource: 'user', reason: 'task objective' });
     try {
-      if (this.followUp && !provider) throw new Error('Follow-up instructions need an AI model — add a Claude, OpenAI or Gemini key in Settings.');
-      this.setStatus('analysing', this.followUp ? 'Continuing the conversation' : provider ? `Using ${provider.id} · ${provider.model}` : 'No AI model configured — running deterministic crawl mode');
+      if (this.followUp && !provider && !brain) throw new Error('Follow-up instructions need an AI model — add a Claude, OpenAI or Gemini key in Settings.');
+      this.setStatus('analysing', this.followUp ? 'Continuing the conversation' : brain ? 'Thinking with Claude (your Claude login) — every action goes through Spidyy tools' : provider ? `Using ${provider.id} · ${provider.model}` : 'No AI model configured — running deterministic crawl mode');
       await this.checkpoint();
       if (!this.task.plan) {
         this.setStatus('planning');
-        this.task.plan = provider ? await this.planWithModel(provider) : this.heuristicPlan();
+        this.task.plan = brain ? this.brainPlan() : provider ? await this.planWithModel(provider) : this.heuristicPlan();
         this.save();
         this.activity('plan', `Plan: ${this.task.plan.objective}`, this.task.plan.steps.map((s, i) => `${i + 1}. ${s.title}`).join('\n'));
       }
@@ -381,13 +399,16 @@ export class TaskRunner implements RunnerContext {
       this.setStatus('ready');
       this.crawl.start();
       this.setStatus('running');
-      if (provider) await this.agentLoop(provider);
+      if (brain) await this.brainLoop(brain);
+      else if (provider) await this.agentLoop(provider);
       else await this.deterministicRun();
+      this.endBrain();
       await this.crawl.stop('task finished');
       if (this.task.error) this.setStatus('failed', this.task.error);
       else if (this.finished) this.setStatus('completed', this.task.summary || undefined);
       else this.setStatus('failed', 'Stopped before reaching a verified result');
     } catch (e) {
+      this.endBrain();
       await this.crawl.stop('task ended');
       if (e instanceof CancelledError || this.cancelled) {
         this.setStatus('cancelled');
@@ -485,10 +506,112 @@ export class TaskRunner implements RunnerContext {
     this.task.usage.outputTokens += u.outputTokens;
   }
 
-  private async agentLoop(provider: ModelProvider) {
+  // ------------------------------------------------------------------ Claude (your login) brain
+  private brainPlan(): TaskPlan {
+    const urls = (this.task.prompt.match(/https?:\/\/\S+/g) || []).slice(0, 5);
+    return {
+      objective: this.task.prompt,
+      successCriteria: ['The objective is achieved and verified against real state'],
+      steps: ['Understand the objective and plan (update_plan)', 'Research and crawl what is needed', 'Act with Spidyy tools in the visible browser / permitted files', 'Verify the real result', 'Finish with a sourced summary'].map((t, i) => ({ id: `s${i + 1}`, title: t, status: 'pending' as const })),
+      searchQueries: [],
+      startUrls: urls,
+      localPaths: [],
+      keywords: keywordsFrom(this.task.prompt),
+      consequentialActions: [],
+      needsDesktop: false,
+      revision: 1,
+    };
+  }
+
+  /** MCP toolset for this task, available only to the brain session holding the task's token. */
+  brainToolset(token: string): McpToolset | null {
+    if (!this.brainTools || !this.brainToken) return null;
+    const a = Buffer.from(token);
+    const b = Buffer.from(this.brainToken);
+    if (a.length !== b.length || !a.equals(b)) return null;
+    const tools = this.brainTools;
+    return {
+      tools: () => tools.specs().map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })),
+      call: (name, input) => this.brainCall(tools, name, input),
+    };
+  }
+
+  private async brainCall(tools: ToolRegistry, name: string, input: Record<string, unknown>): Promise<McpToolResult> {
+    if (this.finished) return { content: [{ type: 'text', text: 'The task is already finished. Stop now.' }] };
+    try {
+      await this.checkpoint();
+    } catch {
+      return { content: [{ type: 'text', text: 'The user stopped this task. Stop now and do not call more tools.' }], isError: true };
+    }
+    this.deps.store.audit(this.task.id, 'agent', name, input);
+    const out: ToolOutput = await tools.execute(name, input);
+    if (out.isError) this.activity('warning', `${name}: ${truncate(out.text, 160)}`);
+    const inbox = this.inbox.splice(0);
+    const status = this.finished ? '' : `\n\n[status] ${this.crawlDigest(6, false)}${inbox.length ? '\n[user] ' + inbox.join('\n[user] ') : ''}`;
+    return {
+      content: [{ type: 'text', text: truncate(out.text, 30000) + status }, ...(out.images || []).map((im) => ({ type: 'image' as const, data: im.data, mimeType: im.mediaType }))],
+      isError: out.isError,
+    };
+  }
+
+  private endBrain() {
+    this.brainSession?.kill();
+    this.brainSession = null;
+    this.brainTools = null;
+    this.brainToken = null;
+  }
+
+  private async brainLoop(brain: BrainConfig) {
+    if (!brain.cli) throw new Error('Claude Code is not installed or not found. Install it (https://claude.com/claude-code), sign in with "claude" → /login, then try again — or pick another AI model in Settings.');
+    if (!brain.mcpBase) throw new Error('Spidyy\'s local tool endpoint is not running, so Claude cannot use Spidyy\'s tools. Restart Spidyy.');
     const tools = buildTools(this);
-    const specs = tools.specs();
-    const system = executorPrompt(this.task, specs.map((t) => t.name));
+    this.brainTools = tools;
+    this.brainToken = randomBytes(24).toString('hex');
+    const names = tools.specs().map((t) => t.name);
+    const system = `${executorPrompt(this.task, names)}
+
+You are running inside Spidyy with Claude as the reasoning engine. Your ONLY tools are Spidyy's tools, exposed as mcp__spidyy__<name> (e.g. mcp__spidyy__browser_snapshot, mcp__spidyy__finish). Use them for everything; you have no shell or file-editing tools of your own. Plain text you write is shown to the user in Spidyy's activity feed, so keep it to one short sentence per step. The task ends only when mcp__spidyy__finish succeeds.`;
+    let nudges = 0;
+    await new Promise<void>((resolve, reject) => {
+      const session = new ClaudeBrainSession(brain.cli, {
+        systemPrompt: system,
+        firstMessage: this.openingMessage(),
+        mcpUrl: `${brain.mcpBase}/mcp/task/${this.task.id}`,
+        mcpToken: this.brainToken!,
+        model: brain.model,
+        cwd: this.taskDir,
+        onText: (t) => this.activity('think', truncate(t, 600)),
+        onResult: (r) => {
+          this.addUsage({ inputTokens: r.inputTokens, outputTokens: r.outputTokens });
+          this.save();
+          if (this.finished || this.cancelled) return session.end();
+          if (r.isError) {
+            const msg = /not logged in|login|authenticat|\/login/i.test(r.text) ? 'Claude is not signed in. Open Terminal, run: claude  — then type /login and sign in, and start the task again.' : `Claude stopped: ${truncate(r.text, 300)}`;
+            this.task.error = msg;
+            session.end();
+            return;
+          }
+          if (++nudges > 3) {
+            this.task.error = 'Claude stopped without finishing the task.';
+            return session.end();
+          }
+          session.send(`${this.inbox.splice(0).join('\n')}\nContinue working with the Spidyy tools. When the objective is achieved, call mcp__spidyy__finish with verification checks. If you need the user, call mcp__spidyy__ask_user.`);
+        },
+        onExit: (code, stderr) => {
+          if (this.finished) return resolve();
+          if (this.cancelled) return reject(new CancelledError());
+          if (this.task.error) return resolve();
+          if (code === null || code === 0) return resolve();
+          const notLogged = /not logged in|please run \/login|invalid api key|authentication/i.test(stderr);
+          reject(new Error(notLogged ? 'Claude is not signed in. Open Terminal, run: claude  — then type /login and sign in, and start the task again.' : `Claude exited (code ${code}): ${truncate(stderr || 'no output', 400)}`));
+        },
+      });
+      this.brainSession = session;
+      session.start();
+    });
+  }
+
+  private openingMessage(): string {
     const plan = this.task.plan!;
     const history = this.deps.store
       .listActivity(this.task.id)
@@ -497,12 +620,14 @@ export class TaskRunner implements RunnerContext {
     const followUpIntro = this.followUp
       ? `This is a FOLLOW-UP in an ongoing conversation about this task. The browser tab is still where the last run left it.\nPrevious result: ${this.task.summary || this.task.error || 'not finished'}\nUser messages so far:\n${history.join('\n') || '-'}\n\nNEW INSTRUCTION FROM THE USER (do this now): ${this.followUp}\nRe-observe the current state first, update the plan if needed, and finish with verification as usual.\n\n`
       : '';
-    const messages: Message[] = [
-      {
-        role: 'user',
-        parts: [{ type: 'text', text: `${followUpIntro}${this.followUp ? 'Original objective' : 'User objective'}: ${this.task.prompt}\n\nCurrent plan (v${plan.revision}):\n${plan.steps.map((s, i) => `${i + 1}. ${s.title}`).join('\n')}\nSuccess criteria:\n${plan.successCriteria.map((c) => `- ${c}`).join('\n')}\nSuggested search queries: ${plan.searchQueries.join(' | ') || '-'}\nStart URLs: ${plan.startUrls.join(', ') || '-'}\nConsequential actions needing approval: ${plan.consequentialActions.join(', ') || '-'}\n\n${this.crawlDigest(10, true)}\n\nBegin.` }],
-      },
-    ];
+    return `${followUpIntro}${this.followUp ? 'Original objective' : 'User objective'}: ${this.task.prompt}\n\nCurrent plan (v${plan.revision}):\n${plan.steps.map((s, i) => `${i + 1}. ${s.title}`).join('\n')}\nSuccess criteria:\n${plan.successCriteria.map((c) => `- ${c}`).join('\n')}\nSuggested search queries: ${plan.searchQueries.join(' | ') || '-'}\nStart URLs: ${plan.startUrls.join(', ') || '-'}\nConsequential actions needing approval: ${plan.consequentialActions.join(', ') || '-'}\n\n${this.crawlDigest(10, true)}\n\nBegin.`;
+  }
+
+  private async agentLoop(provider: ModelProvider) {
+    const tools = buildTools(this);
+    const specs = tools.specs();
+    const system = executorPrompt(this.task, specs.map((t) => t.name));
+    const messages: Message[] = [{ role: 'user', parts: [{ type: 'text', text: this.openingMessage() }] }];
     let nudges = 0;
     for (let turn = 0; turn < MAX_TURNS && !this.finished; turn++) {
       await this.checkpoint();

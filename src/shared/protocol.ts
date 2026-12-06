@@ -9,6 +9,7 @@ import type {
   GraphEdge,
   GraphNode,
   LiveFrame,
+  ProviderStatus,
   Task,
 } from './types';
 
@@ -71,7 +72,8 @@ export const commandSchema = z.discriminatedUnion('type', [
       .object({
         provider: z
           .object({
-            active: z.enum(['anthropic', 'openai', 'gemini', 'none']),
+            active: z.enum(['anthropic', 'openai', 'gemini', 'claude-code', 'none']),
+            claudeCodeModel: z.string().max(80),
             anthropicModel: z.string().min(1),
             openaiModel: z.string().min(1),
             geminiModel: z.string().min(1),
@@ -121,7 +123,7 @@ export interface SystemPermissions {
 }
 
 export type ServerEvent =
-  | { type: 'hello'; version: string; providers: { anthropic: boolean; openai: boolean; gemini: boolean } }
+  | { type: 'hello'; version: string; providers: ProviderStatus }
   | { type: 'error'; message: string; requestId?: string }
   | { type: 'ack'; requestId?: string; data?: unknown }
   | { type: 'task.updated'; task: Task }
@@ -136,7 +138,7 @@ export type ServerEvent =
   | { type: 'confirm.resolved'; request: ConfirmationRequest }
   | { type: 'frame'; frame: LiveFrame }
   | { type: 'report'; taskId: string; markdown: string }
-  | { type: 'settings'; settings: AppSettings; providers: { anthropic: boolean; openai: boolean; gemini: boolean } }
+  | { type: 'settings'; settings: AppSettings; providers: ProviderStatus }
   | { type: 'permissions'; permissions: SystemPermissions }
   | { type: 'capabilities'; capabilities: Capability[] };
 
